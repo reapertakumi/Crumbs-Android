@@ -1,0 +1,50 @@
+plugins {
+    id "com.android.application"
+}
+
+// Release signing comes from environment variables (GitHub Actions secrets or a
+// local keystore). Without them the release APK is signed with the debug key.
+def ks = System.getenv("CRUMBS_KEYSTORE")
+
+android {
+    namespace "io.github.reapertakumi.crumbs"
+    compileSdk 35
+
+    defaultConfig {
+        applicationId "io.github.reapertakumi.crumbs"
+        minSdk 26
+        targetSdk 35
+        versionCode Integer.parseInt(System.getenv("CRUMBS_VERSION_CODE") ?: "1")
+        versionName System.getenv("CRUMBS_VERSION_NAME") ?: "1.0.0"
+    }
+
+    signingConfigs {
+        release {
+            if (ks) {
+                storeFile file(ks)
+                storeType "pkcs12"
+                storePassword System.getenv("CRUMBS_KEYSTORE_PASSWORD")
+                keyAlias System.getenv("CRUMBS_KEY_ALIAS") ?: "crumbs"
+                keyPassword System.getenv("CRUMBS_KEY_PASSWORD") ?: System.getenv("CRUMBS_KEYSTORE_PASSWORD")
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
+            signingConfig ks ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    lint {
+        abortOnError false
+    }
+}

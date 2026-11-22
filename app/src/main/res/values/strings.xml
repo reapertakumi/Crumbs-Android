@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Crumbs</string>
+    <string name="share_label">Crumbs</string>
+    <string name="settings">Crumbs settings</string>
+    <string name="settings_short">Settings</string>
+    <string name="sync_now">Sync now</string>
+</resources>

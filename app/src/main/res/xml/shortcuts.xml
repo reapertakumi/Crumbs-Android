@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="settings"
+        android:enabled="true"
+        android:icon="@drawable/ic_settings"
+        android:shortcutShortLabel="@string/settings_short"
+        android:shortcutLongLabel="@string/settings">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="io.github.reapertakumi.crumbs"
+            android:targetClass="io.github.reapertakumi.crumbs.SettingsActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="sync"
+        android:enabled="true"
+        android:icon="@drawable/ic_sync"
+        android:shortcutShortLabel="@string/sync_now"
+        android:shortcutLongLabel="@string/sync_now">
+        <intent
+            android:action="io.github.reapertakumi.crumbs.SYNC"
+            android:targetPackage="io.github.reapertakumi.crumbs"
+            android:targetClass="io.github.reapertakumi.crumbs.SettingsActivity" />
+    </shortcut>
+</shortcuts>
