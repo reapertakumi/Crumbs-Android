@@ -3,33 +3,41 @@ package io.github.reapertakumi.crumbs;
 import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.app.DownloadManager;
 import android.content.ActivityNotFoundException;
 import android.content.ContentValues;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
+import android.net.ConnectivityManager;
+import android.net.Network;
 import android.net.Uri;
+import android.net.http.SslError;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.Message;
+import android.os.SystemClock;
 import android.provider.MediaStore;
 import android.util.Base64;
 import android.view.KeyEvent;
 import android.view.View;
 import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
+import android.webkit.SslErrorHandler;
 import android.webkit.URLUtil;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.Button;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -40,62 +48,92 @@ import java.io.OutputStream;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** Crumbs itself: the same web app you use in the browser, in a full-screen web view. */
-public class MainActivity extends Activity {
+/**
+ * Crumbs itself: the same web app as in the browser, made fast.
+ *
+ * It opens straight away at the last address that worked (the page comes
+ * from the phone's copy), while both addresses are checked in the background.
+ * If the phone changes networks, it switches between home and Tailscale.
+ */
+public class MainActivity extends Activity implements WebCache.Listener {
     private static final int REQ_FILE = 1;
 
-    private View root, offline;
+    private View root, offline, updateBar;
     private WebView web;
     private ProgressBar progress;
     private String loaded;               // the address the web view shows
     private ValueCallback<Uri[]> fileCb;
     private final Handler ui = new Handler(Looper.getMainLooper());
-    private boolean connecting;
-
-    /** Runs in every Crumbs page: reports the page colour and saves blob downloads (exports). */
-    private static final String PAGE_JS = "(function(){if(window.__crumbsApp)return;window.__crumbsApp=1;"
-            + "function bg(){try{var c=getComputedStyle(document.documentElement).backgroundColor;"
-            + "if(!c||c==='rgba(0, 0, 0, 0)')c=getComputedStyle(document.body).backgroundColor;CrumbsAndroid.theme(c)}catch(e){}}"
-            + "bg();new MutationObserver(bg).observe(document.documentElement,{attributes:true});"
-            + "try{matchMedia('(prefers-color-scheme: dark)').addEventListener('change',bg)}catch(e){}"
-            + "var oc=HTMLAnchorElement.prototype.click;HTMLAnchorElement.prototype.click=function(){"
-            + "if(this.download&&this.href.indexOf('blob:')===0){var n=this.download;"
-            + "fetch(this.href).then(function(r){return r.blob()}).then(function(b){var f=new FileReader();"
-            + "f.onload=function(){var s=String(f.result);CrumbsAndroid.save(s.substring(s.indexOf(',')+1),n,b.type||'application/octet-stream')};"
-            + "f.readAsDataURL(b)});return}return oc.apply(this,arguments)};})();";
+    private WebCache cache;
+    private boolean probing, resumed, netChanged;
+    private long pausedAt, pageAt;
+    private ConnectivityManager.NetworkCallback netCb;
+    private Updater.Release update;
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
-        setContentView(R.layout.activity_main);
-        root = findViewById(R.id.root);
-        offline = findViewById(R.id.offline);
-        web = findViewById(R.id.web);
-        progress = findViewById(R.id.progress);
-        Ui.edgeToEdge(this, root, root, root);
-
-        findViewById(R.id.offline_retry).setOnClickListener(v -> connect(true));
-        findViewById(R.id.offline_settings).setOnClickListener(v -> startActivity(new Intent(this, SettingsActivity.class)));
-        setupWeb();
-        if (state != null) web.restoreState(state);
-    }
-
-    @Override
-    protected void onSaveInstanceState(Bundle out) {
-        super.onSaveInstanceState(out);
-        web.saveState(out);
-    }
-
-    @Override
-    protected void onResume() {
-        super.onResume();
         if (!Prefs.configured(this)) {
             startActivity(new Intent(this, SettingsActivity.class).putExtra("first", true));
             finish();
             return;
         }
+        setContentView(R.layout.activity_main);
+        root = findViewById(R.id.root);
+        offline = findViewById(R.id.offline);
+        updateBar = findViewById(R.id.update_bar);
+        web = findViewById(R.id.web);
+        progress = findViewById(R.id.progress);
+        Ui.edgeToEdge(this, root, root, root);
+
+        findViewById(R.id.offline_retry).setOnClickListener(v -> check(true));
+        findViewById(R.id.offline_settings).setOnClickListener(v -> startActivity(new Intent(this, SettingsActivity.class)));
+        findViewById(R.id.update_close).setOnClickListener(v -> updateBar.setVisibility(View.GONE));
+        findViewById(R.id.update_go).setOnClickListener(v -> installUpdate());
+
+        cache = new WebCache(this, this);
+        setupWeb();
+        Net.giveCookie(this, false);
+
+        // open right away at the last address that worked; check in the background
+        if (state != null && web.restoreState(state) != null) {
+            loaded = Prefs.p(this).getString("loaded", Net.lastGood(this));
+        } else {
+            show(Net.lastGood(this));
+        }
+        check(false);
+        watchNetwork();
+        new Thread(() -> cache.trim(), "crumbs-trim").start();
+        Updater.schedule(this);
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        if (web != null) web.saveState(out);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        resumed = true;
+        if (web == null) return;
+        web.onResume();
+        // after a while in the background, or a network change, make sure the address still works
+        if (netChanged || (pausedAt > 0 && SystemClock.elapsedRealtime() - pausedAt > 90_000)) check(false);
+        netChanged = false;
+        if (Pending.count(this) > 0) Sync.kick(this);
         askForNotifications();
-        connect(false);
+        Updater.maybeCheck(this, r -> ui.post(() -> offerUpdate(r)));
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        resumed = false;
+        pausedAt = SystemClock.elapsedRealtime();
+        if (web != null) web.onPause();
+        CookieManager.getInstance().flush();
     }
 
     private void askForNotifications() {
@@ -106,16 +144,29 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** Finds an address that answers and shows it, or the "can't reach" screen. */
-    private void connect(boolean userAsked) {
-        if (connecting) return;
-        connecting = true;
-        progress.setVisibility(View.VISIBLE);
+    // ---- finding the server ----
+
+    private void show(String base) {
+        if (base == null || base.isEmpty()) return;
+        String path = "/";
+        String cur = web.getUrl();
+        if (cur != null && loaded != null && cur.startsWith(loaded)) path = cur.substring(loaded.length());
+        loaded = base;
+        Prefs.p(this).edit().putString("loaded", base).apply();
+        Net.giveCookie(this, false);
+        web.loadUrl(base + (path.isEmpty() ? "/" : path));
+    }
+
+    /** Checks both addresses (in parallel) and switches if the one on screen stopped working. */
+    private void check(boolean userAsked) {
+        if (probing) return;
+        probing = true;
+        if (userAsked) progress.setVisibility(View.VISIBLE);
         new Thread(() -> {
             String base = Net.server(this, true);
             ui.post(() -> {
-                connecting = false;
-                if (isFinishing()) return;
+                probing = false;
+                if (isFinishing() || isDestroyed()) return;
                 if (base == null) {
                     progress.setVisibility(View.GONE);
                     showOffline();
@@ -123,19 +174,31 @@ public class MainActivity extends Activity {
                 }
                 boolean wasOffline = offline.getVisibility() == View.VISIBLE;
                 offline.setVisibility(View.GONE);
-                if (!base.equals(loaded) || wasOffline || userAsked || web.getUrl() == null) {
-                    Net.giveCookie(this, base);
-                    String path = "/";
-                    String cur = web.getUrl();
-                    if (cur != null && loaded != null && cur.startsWith(loaded)) path = cur.substring(loaded.length());
-                    loaded = base;
-                    web.loadUrl(base + (path.isEmpty() ? "/" : path));
-                } else {
-                    progress.setVisibility(View.GONE);
-                }
-                Sync.kick(this);
+                if (!base.equals(loaded)) show(base);
+                else if (wasOffline || userAsked) web.reload();
+                else progress.setVisibility(View.GONE);
+                if (Pending.count(this) > 0) Sync.kick(this);
             });
-        }, "crumbs-connect").start();
+        }, "crumbs-check").start();
+    }
+
+    /** When the phone switches networks (Wi-Fi ↔ mobile), check again. */
+    private void watchNetwork() {
+        ConnectivityManager cm = getSystemService(ConnectivityManager.class);
+        if (cm == null) return;
+        netCb = new ConnectivityManager.NetworkCallback() {
+            private boolean first = true;
+            @Override public void onAvailable(Network n) {
+                if (first) { first = false; return; } // the network we started on
+                Net.forget();
+                ui.post(() -> { if (resumed) check(false); else netChanged = true; });
+            }
+            @Override public void onLost(Network n) {
+                Net.forget();
+                netChanged = true;
+            }
+        };
+        try { cm.registerDefaultNetworkCallback(netCb); } catch (Exception ignored) {}
     }
 
     private void showOffline() {
@@ -157,6 +220,17 @@ public class MainActivity extends Activity {
         if (n > 0) Sync.schedule(this);
     }
 
+    /** The web app's files changed on the server (Crumbs was updated). */
+    @Override
+    public void webFilesChanged() {
+        ui.post(() -> {
+            // just opened: reload quietly; otherwise the new version is used next time
+            if (web != null && SystemClock.elapsedRealtime() - pageAt < 6000) web.reload();
+        });
+    }
+
+    // ---- the web view ----
+
     @SuppressLint("SetJavaScriptEnabled")
     private void setupWeb() {
         WebSettings s = web.getSettings();
@@ -166,37 +240,69 @@ public class MainActivity extends Activity {
         s.setJavaScriptCanOpenWindowsAutomatically(true);
         s.setAllowFileAccess(false);
         s.setAllowContentAccess(false);
+        s.setGeolocationEnabled(false);
         s.setMediaPlaybackRequiresUserGesture(true);
+        s.setCacheMode(WebSettings.LOAD_DEFAULT);
+        s.setOffscreenPreRaster(true);
         s.setUserAgentString(s.getUserAgentString() + " CrumbsAndroid/" + Ui.version(this));
         CookieManager.getInstance().setAcceptCookie(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, false);
         web.setBackgroundColor(getColor(R.color.bg));
+        web.setOverScrollMode(View.OVER_SCROLL_NEVER);
         web.addJavascriptInterface(new Bridge(), "CrumbsAndroid");
 
         web.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest req) {
                 Uri u = req.getUrl();
-                if (isCrumbs(u)) return false;
+                if (isCrumbs(u)) {
+                    // Crumbs moved us to https (or another port): remember the new address
+                    if (req.isRedirect()) loaded = u.getScheme() + "://" + u.getEncodedAuthority();
+                    return false;
+                }
                 openOutside(u);
                 return true;
             }
 
             @Override
+            public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest req) {
+                return cache.intercept(req, loaded);
+            }
+
+            @Override
+            public void onPageStarted(WebView v, String url, android.graphics.Bitmap icon) {
+                pageAt = SystemClock.elapsedRealtime();
+            }
+
+            @Override
             public void onPageFinished(WebView v, String url) {
                 progress.setVisibility(View.GONE);
-                if (loaded != null && url != null && url.startsWith(loaded)) {
-                    Net.captureCookie(MainActivity.this, loaded);
-                    v.evaluateJavascript(PAGE_JS, null);
-                }
+                if (loaded != null && url != null && url.startsWith(loaded)) Net.captureCookie(MainActivity.this, loaded);
             }
 
             @Override
             public void onReceivedError(WebView v, WebResourceRequest req, WebResourceError err) {
                 if (req.isForMainFrame()) {
                     progress.setVisibility(View.GONE);
-                    showOffline();
+                    Net.forget();
+                    check(false);
                 }
+            }
+
+            /** The Pi's own (self-signed) HTTPS certificate: ask once, then trust exactly that one. */
+            @Override
+            public void onReceivedSslError(WebView v, SslErrorHandler h, SslError err) {
+                String host = Uri.parse(err.getUrl()).getHost();
+                String fp = Tls.fingerprint(err.getCertificate());
+                if (host != null && !fp.isEmpty() && fp.equals(Tls.pinned(MainActivity.this, host))) {
+                    h.proceed();
+                    return;
+                }
+                if (host == null || !isCrumbs(Uri.parse(err.getUrl())) || fp.isEmpty()) {
+                    h.cancel();
+                    return;
+                }
+                trustDialog(host, fp, h::proceed, h::cancel);
             }
         });
 
@@ -236,16 +342,11 @@ public class MainActivity extends Activity {
                 msg.sendToTarget();
                 return true;
             }
-
-            @Override
-            public void onProgressChanged(WebView v, int p) {
-                progress.setVisibility(p < 100 ? View.VISIBLE : View.GONE);
-            }
         });
 
         // downloads from the server itself, like backups
         web.setDownloadListener((url, agent, disposition, mime, length) -> {
-            if (url.startsWith("blob:") || url.startsWith("data:")) return; // handled by PAGE_JS
+            if (url.startsWith("blob:") || url.startsWith("data:")) return; // handled by the start-up script
             try {
                 String name = URLUtil.guessFileName(url, disposition, mime);
                 DownloadManager.Request r = new DownloadManager.Request(Uri.parse(url))
@@ -263,10 +364,27 @@ public class MainActivity extends Activity {
         });
     }
 
+    void trustDialog(String host, String fp, Runnable yes, Runnable no) {
+        new AlertDialog.Builder(this)
+                .setTitle("Trust your Pi's certificate?")
+                .setMessage(host + " uses its own HTTPS certificate, which phones don't know.\n\n"
+                        + "Fingerprint (SHA-256):\n" + fp + "\n\n"
+                        + "Trust it if this is your Crumbs. If the certificate ever changes, you'll be asked again.")
+                .setPositiveButton("Trust", (d, w) -> { Tls.pin(this, host, fp); yes.run(); })
+                .setNegativeButton("Cancel", (d, w) -> no.run())
+                .setOnCancelListener(d -> no.run())
+                .show();
+    }
+
+    /** Any page on your Crumbs machine (any port, http or https). */
     private boolean isCrumbs(Uri u) {
-        if (u == null || loaded == null) return false;
-        Uri b = Uri.parse(loaded);
-        return u.getHost() != null && u.getHost().equalsIgnoreCase(b.getHost()) && u.getPort() == b.getPort();
+        if (u == null || u.getHost() == null) return false;
+        for (String b : new String[]{loaded, Prefs.home(this), Prefs.remote(this)}) {
+            if (b == null || b.isEmpty()) continue;
+            String h = Uri.parse(b).getHost();
+            if (h != null && h.equalsIgnoreCase(u.getHost())) return true;
+        }
+        return false;
     }
 
     private void openOutside(Uri u) {
@@ -291,7 +409,7 @@ public class MainActivity extends Activity {
     @Override
     @SuppressWarnings("deprecation")
     public void onBackPressed() {
-        if (offline.getVisibility() == View.VISIBLE || loaded == null) {
+        if (web == null || offline.getVisibility() == View.VISIBLE || loaded == null) {
             super.onBackPressed();
             return;
         }
@@ -309,24 +427,87 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
-        web.destroy();
+        if (netCb != null) {
+            try { getSystemService(ConnectivityManager.class).unregisterNetworkCallback(netCb); } catch (Exception ignored) {}
+        }
+        if (web != null) web.destroy();
         super.onDestroy();
     }
 
-    /** Called from the Crumbs page. */
+    // ---- updates ----
+
+    private void offerUpdate(Updater.Release r) {
+        if (isFinishing() || r == null) return;
+        update = r;
+        if (Updater.autoInstall(this) && !r.version.equals(Prefs.p(this).getString("updTried", ""))) {
+            Prefs.p(this).edit().putString("updTried", r.version).apply();
+            installUpdate();
+            return;
+        }
+        ((TextView) findViewById(R.id.update_text)).setText("Crumbs " + r.version + " is ready");
+        updateBar.setVisibility(View.VISIBLE);
+    }
+
+    private void installUpdate() {
+        if (update == null) return;
+        if (!Updater.mayInstall(this)) {
+            Toast.makeText(this, "Allow Crumbs to install updates, then tap Update again.", Toast.LENGTH_LONG).show();
+            updateBar.setVisibility(View.VISIBLE);
+            return;
+        }
+        Button go = findViewById(R.id.update_go);
+        TextView t = findViewById(R.id.update_text);
+        updateBar.setVisibility(View.VISIBLE);
+        go.setEnabled(false);
+        t.setText("Downloading " + update.version + "…");
+        Updater.install(this, update, new Updater.Progress() {
+            @Override public void at(int pct) {
+                ui.post(() -> t.setText(pct >= 100 ? "Installing " + update.version + "…"
+                        : pct < 0 ? "Downloading…" : "Downloading " + update.version + " · " + pct + "%"));
+            }
+            @Override public void failed(String why) {
+                ui.post(() -> {
+                    go.setEnabled(true);
+                    t.setText("Update failed: " + why);
+                });
+            }
+        });
+    }
+
+    // ---- called from the Crumbs page ----
+
     private final class Bridge {
         private final Pattern rgb = Pattern.compile("rgba?\\((\\d+),\\s*(\\d+),\\s*(\\d+)");
+        private String lastTheme = "";
 
-        /** The page background changed (light/dark theme): match the status and navigation bars. */
+        /** The page background changed (light/dark/color theme): match the status and navigation bars. */
         @JavascriptInterface
         public void theme(String css) {
-            Matcher m = rgb.matcher(css == null ? "" : css);
+            if (css == null || css.equals(lastTheme)) return;
+            lastTheme = css;
+            Matcher m = rgb.matcher(css);
             if (!m.find()) return;
             int r = Integer.parseInt(m.group(1)), g = Integer.parseInt(m.group(2)), b = Integer.parseInt(m.group(3));
             ui.post(() -> {
                 root.setBackgroundColor(Color.rgb(r, g, b));
                 Ui.bars(MainActivity.this, (r * 299 + g * 587 + b * 114) / 1000 > 140);
             });
+        }
+
+        /** You signed in (a one-year token) or out (""). */
+        @JavascriptInterface
+        public void token(String t) {
+            Prefs.setSession(MainActivity.this, t == null ? "" : t);
+            if (t != null && !t.isEmpty()) {
+                ui.post(() -> Net.giveCookie(MainActivity.this, true));
+                if (Pending.count(MainActivity.this) > 0) Sync.kick(MainActivity.this);
+            }
+        }
+
+        /** Folders, tags and saved links, for the share sheet. */
+        @JavascriptInterface
+        public void data(String json) {
+            Folders.storeCompact(MainActivity.this, json);
         }
 
         /** An export made in the page (a blob link): save it to Downloads. */
@@ -351,6 +532,7 @@ public class MainActivity extends Activity {
                         dir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
                         ui.post(() -> requestPermissions(new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE}, 3));
                     }
+                    if (dir == null) throw new Exception("no Downloads folder");
                     dir.mkdirs();
                     try (FileOutputStream o = new FileOutputStream(new File(dir, file))) { o.write(data); }
                 }

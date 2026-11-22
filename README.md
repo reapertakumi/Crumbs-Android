@@ -14,7 +14,15 @@ Raspberry Pi 5. It shows your Crumbs exactly like the browser does, and adds **S
 - **Already saved?** The editor tells you which folder a link is already in.
 - **Clean links.** Tracking bits like `utm_source` or `fbclid` are removed (can be turned off).
 - **Select text → Crumbs.** Select a link in any app and pick Crumbs from the text menu.
-- **Tiny.** No libraries, no tracking, no Google services. Talks only to your Crumbs server.
+- **Fast.** Opens instantly from the phone's copy of the page, checks home and Tailscale at the same time, and keeps
+  thumbnails on the phone.
+- **Tags.** Autocomplete from your tags, and your most used ones as chips in the share sheet.
+- **Encrypted Crumbs and HTTPS.** Tells you when Crumbs is locked (shares wait until you type the key). Works with
+  `https://…:9443` and the Pi's own certificate: you're asked once to trust it.
+- **Stays signed in for a year** (an API token, like the browser extension).
+- **Updates itself** from GitHub Releases: a bar says when a new version is ready, one tap installs it.
+- **Tiny.** About 70 KB, no libraries, no tracking, no Google services. Talks only to your Crumbs server and, to check
+  for updates, GitHub.
 
 ## Install
 
@@ -24,8 +32,9 @@ Raspberry Pi 5. It shows your Crumbs exactly like the browser does, and adds **S
 3. Open Crumbs, type your server address (the one you use in the browser, e.g. `http://192.168.1.20:9099`) and,
    if you use Tailscale, its address too. Tap **Open Crumbs** and sign in.
 
-Updates: download the new APK from Releases and install it over the old one. Your settings and sign-in stay.
-Settings → **Check for updates** opens the releases page.
+Updates: the app checks GitHub Releases and shows **Update** at the bottom when a new version is ready (the first
+time, Android asks you to allow Crumbs to install apps). Settings → Updates has *Check for updates automatically*,
+*Install updates as soon as they're found* and *Check now*. Your settings and sign-in stay.
 
 ## Settings
 
@@ -41,6 +50,8 @@ Long-press the app icon → **Settings**, or tap the gear in the share sheet.
 | Editor starts in the last folder I used | |
 | Remove tracking bits from links | |
 | Sync | What is still waiting on the phone, with **Sync now** and **Remove** |
+| Updates | Check automatically, install automatically, **Check now** |
+| Sign out on this phone | Forgets the sign-in and cached pages |
 
 ## Build it yourself
 
@@ -66,7 +77,9 @@ app/src/main/java/io/github/reapertakumi/crumbs/
   SettingsActivity  addresses, share options, the sync queue
   Pending           bookmarks saved on the phone, waiting to sync
   Sync, SyncJob     sends them to Crumbs (now, or when Android sees a network)
-  Net               HTTP, address picking, shared sign-in
+  Net, Tls          HTTP, parallel address picking, shared sign-in, trusted self-signed certificates
+  WebCache          instant start: cached pages and pictures, the start-up script for the web app
+  Updater           updates from GitHub Releases through Android's package installer
   Images            640×360 thumbnails and 64×64 icons, like the web app makes them
   Links, Folders    finding/cleaning links, the offline copy of your folders
 ```

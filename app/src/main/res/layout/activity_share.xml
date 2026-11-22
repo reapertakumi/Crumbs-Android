@@ -272,14 +272,32 @@
 
                 <TextView style="@style/Crumbs.Label" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Tags" />
 
-                <EditText
+                <MultiAutoCompleteTextView
                     android:id="@+id/tags"
                     style="@style/Crumbs.Input"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:completionThreshold="1"
+                    android:dropDownVerticalOffset="4dp"
                     android:hint="recipes, to read"
                     android:importantForAutofill="no"
-                    android:inputType="text" />
+                    android:inputType="text|textNoSuggestions"
+                    android:popupBackground="@drawable/card" />
+
+                <HorizontalScrollView
+                    android:id="@+id/tag_row"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:scrollbars="none"
+                    android:visibility="gone">
+
+                    <LinearLayout
+                        android:id="@+id/tag_chips"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal" />
+                </HorizontalScrollView>
 
                 <TextView style="@style/Crumbs.Label" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Description" />
 

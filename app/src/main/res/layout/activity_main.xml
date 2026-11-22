@@ -100,4 +100,50 @@
             </LinearLayout>
         </LinearLayout>
     </ScrollView>
+
+    <!-- "Crumbs 1.2.0 is ready · Update" -->
+    <LinearLayout
+        android:id="@+id/update_bar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom"
+        android:layout_margin="12dp"
+        android:background="@drawable/card"
+        android:elevation="6dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="16dp"
+        android:paddingTop="8dp"
+        android:paddingEnd="8dp"
+        android:paddingBottom="8dp"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/update_text"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:textColor="@color/fg"
+            android:textSize="14sp" />
+
+        <Button
+            android:id="@+id/update_go"
+            style="@style/Crumbs.Button.Primary"
+            android:layout_width="wrap_content"
+            android:layout_height="40dp"
+            android:minHeight="40dp"
+            android:text="Update" />
+
+        <Button
+            android:id="@+id/update_close"
+            style="@style/Crumbs.Button"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:layout_marginStart="6dp"
+            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:minHeight="40dp"
+            android:paddingStart="0dp"
+            android:paddingEnd="0dp"
+            android:text="✕" />
+    </LinearLayout>
 </FrameLayout>

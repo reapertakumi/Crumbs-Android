@@ -98,7 +98,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="6dp"
-                android:text="The app uses whichever address answers, home first."
+                android:text="The app uses whichever address answers, home first. HTTPS (https://…:9443) works too: you\'ll be asked once to trust your Pi\'s certificate."
                 android:textColor="@color/muted"
                 android:textSize="13sp" />
 
@@ -125,6 +125,14 @@
                     android:textColor="@color/muted"
                     android:textSize="13sp" />
             </LinearLayout>
+
+            <Button
+                android:id="@+id/signout"
+                style="@style/Crumbs.Button"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:text="Sign out on this phone" />
 
             <!-- ===== Sharing ===== -->
             <TextView style="@style/Crumbs.H" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="SHARE → CRUMBS" />
@@ -226,8 +234,8 @@
                 android:layout_marginTop="10dp"
                 android:text="Sync now" />
 
-            <!-- ===== About ===== -->
-            <TextView style="@style/Crumbs.H" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="ABOUT" />
+            <!-- ===== Updates ===== -->
+            <TextView style="@style/Crumbs.H" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="UPDATES" />
 
             <TextView
                 android:id="@+id/version"
@@ -237,13 +245,52 @@
                 android:textColor="@color/muted"
                 android:textSize="14sp" />
 
+            <Switch
+                android:id="@+id/upd_check"
+                style="@style/Crumbs.Switch"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:text="Check for updates automatically" />
+
+            <Switch
+                android:id="@+id/upd_install"
+                style="@style/Crumbs.Switch"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Install updates as soon as they\'re found" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/updates"
+                    style="@style/Crumbs.Button"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Check now" />
+
+                <TextView
+                    android:id="@+id/upd_result"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="12dp"
+                    android:layout_weight="1"
+                    android:textColor="@color/muted"
+                    android:textSize="13sp" />
+            </LinearLayout>
+
             <Button
-                android:id="@+id/updates"
+                android:id="@+id/releases"
                 style="@style/Crumbs.Button"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="10dp"
-                android:text="Check for updates" />
+                android:text="What\'s new" />
         </LinearLayout>
     </ScrollView>
 

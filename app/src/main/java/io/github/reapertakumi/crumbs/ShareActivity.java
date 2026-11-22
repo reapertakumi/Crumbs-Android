@@ -14,7 +14,10 @@ import android.view.animation.DecelerateInterpolator;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.ArrayAdapter;
 import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.MultiAutoCompleteTextView;
 import android.widget.ProgressBar;
 import android.widget.Spinner;
 import android.widget.TextView;
@@ -38,7 +41,8 @@ public class ShareActivity extends Activity {
     private final Handler ui = new Handler(Looper.getMainLooper());
 
     private String sharedUrl, sharedTitle;
-    private EditText name, url, tags, desc;
+    private EditText name, url, desc;
+    private MultiAutoCompleteTextView tags;
     private Spinner folder;
     private ImageView thumb, favicon;
     private TextView thumbEmpty, thumbCount, status;
@@ -152,6 +156,7 @@ public class ShareActivity extends Activity {
         name.setText(sharedTitle);
         url.setText(sharedUrl);
         fillFolders(Prefs.rememberFolder(this) ? Prefs.lastFolder(this) : Prefs.NONE);
+        setupTags();
         descFill.setVisibility(Prefs.autoDesc(this) ? View.GONE : View.VISIBLE);
         showThumb();
 
@@ -215,7 +220,11 @@ public class ShareActivity extends Activity {
         status.setText(s);
     }
 
-    /** Asks the server what's on the page (title, description, pictures), and refreshes folders. */
+    /**
+     * Asks the server what's on the page (title, description, pictures). The
+     * folder list comes from the phone's copy; it is only downloaded again
+     * when that copy is old, and in parallel.
+     */
     private void loadMeta(boolean userAsked) {
         if (metaLoading) return;
         metaLoading = true;
@@ -223,42 +232,41 @@ public class ShareActivity extends Activity {
         final String link = sharedUrl;
         new Thread(() -> {
             String b = Net.server(this, false);
+            String problem = null;
             JSONObject m = null;
-            JSONObject all = null;
-            try {
-                if (b != null) {
-                    m = Sync.meta(this, b, link);
-                    Net.Resp r = Net.get(this, b, "/api/bookmarks");
-                    if (r.ok()) all = r.json();
-                    else if (r.code == 401) b = "signin";
+            if (b != null) {
+                if (Folders.age(this) > 10 * 60_000L) refreshFolders(b);
+                try {
+                    Net.Resp r = Net.call(this, b, "GET", "/api/meta?url=" + Net.enc(link), null, null, 25_000);
+                    if (r.ok()) m = r.json();
+                    else if (r.locked()) problem = "locked";
+                    else if (r.code == 401) problem = "signin";
+                } catch (Exception e) {
+                    Tls.Untrusted u = Tls.untrusted(e);
+                    problem = u != null ? "cert" : "offline";
                 }
-            } catch (Exception ignored) {
             }
-            final String fb = b;
-            final JSONObject fm = m, fall = all;
+            final String fb = b, fp = problem;
+            final JSONObject fm = m;
             ui.post(() -> {
                 metaLoading = false;
                 if (closing) return;
                 thumbBusy.setVisibility(View.GONE);
-                if (fb == null) {
+                if (fb == null || "offline".equals(fp)) {
                     setStatus("Crumbs can't be reached right now. This is saved on your phone and syncs later.");
-                    showThumb();
-                    return;
-                }
-                if ("signin".equals(fb)) {
+                } else if ("locked".equals(fp)) {
+                    setStatus("🔒 Crumbs is locked. Saving still works: open the app and type the key to sync.");
+                } else if ("signin".equals(fp)) {
                     setStatus("You're signed out of Crumbs. Saving still works: open the app and sign in to sync.");
+                } else if ("cert".equals(fp)) {
+                    setStatus("Your Pi's HTTPS certificate isn't trusted yet. Open Settings → Test connection.");
+                }
+                if (fp != null || fb == null) {
                     base = null;
                     showThumb();
                     return;
                 }
                 base = fb;
-                if (fall != null) {
-                    long keep = selectedFolder();
-                    Folders.store(this, fall);
-                    fillFolders(keep);
-                    String saved = Folders.savedIn(this, sharedUrl);
-                    if (saved != null) setStatus("Already saved in " + saved + ".");
-                }
                 meta = fm == null ? new JSONObject() : fm;
                 String title = meta.optString("title");
                 String cur = name.getText().toString().trim();
@@ -272,6 +280,67 @@ public class ShareActivity extends Activity {
                 if (userAsked && candidates.isEmpty()) Toast.makeText(this, "No preview found on that page.", Toast.LENGTH_SHORT).show();
             });
         }, "crumbs-meta").start();
+    }
+
+    /** Downloads the folder list again (in its own thread) and updates the picker. */
+    private void refreshFolders(String b) {
+        new Thread(() -> {
+            try {
+                Net.Resp r = Net.get(this, b, "/api/bookmarks");
+                if (!r.ok()) return;
+                Folders.store(this, r.json());
+                ui.post(() -> {
+                    if (closing) return;
+                    fillFolders(selectedFolder());
+                    setupTags();
+                    String saved = Folders.savedIn(this, sharedUrl);
+                    if (saved != null) setStatus("Already saved in " + saved + ".");
+                });
+            } catch (Exception ignored) {
+            }
+        }, "crumbs-folders").start();
+    }
+
+    /** Autocomplete from your tags, and the most used ones as chips to tap. */
+    private void setupTags() {
+        List<String> all = Folders.tags(this);
+        ArrayAdapter<String> ad = new ArrayAdapter<>(this, R.layout.spinner_drop, all);
+        tags.setAdapter(ad);
+        tags.setTokenizer(new MultiAutoCompleteTextView.CommaTokenizer());
+        LinearLayout row = findViewById(R.id.tag_chips);
+        row.removeAllViews();
+        float dp = getResources().getDisplayMetrics().density;
+        for (int i = 0; i < Math.min(12, all.size()); i++) {
+            String t = all.get(i);
+            TextView chip = new TextView(this);
+            chip.setText("#" + t);
+            chip.setTextSize(13);
+            chip.setTextColor(getColorStateList(R.color.chip_text));
+            chip.setBackgroundResource(R.drawable.chip);
+            chip.setPadding((int) (12 * dp), (int) (6 * dp), (int) (12 * dp), (int) (6 * dp));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+            lp.rightMargin = (int) (6 * dp);
+            chip.setLayoutParams(lp);
+            chip.setSelected(currentTags().contains(t));
+            chip.setOnClickListener(v -> {
+                List<String> cur = currentTags();
+                if (cur.contains(t)) cur.remove(t); else cur.add(t);
+                tags.setText(cur.isEmpty() ? "" : String.join(", ", cur) + ", ");
+                tags.setSelection(tags.getText().length());
+                v.setSelected(cur.contains(t));
+            });
+            row.addView(chip);
+        }
+        findViewById(R.id.tag_row).setVisibility(all.isEmpty() ? View.GONE : View.VISIBLE);
+    }
+
+    private List<String> currentTags() {
+        List<String> out = new ArrayList<>();
+        for (String t : tags.getText().toString().split(",")) {
+            t = t.trim().replaceFirst("^#", "").toLowerCase(java.util.Locale.ROOT);
+            if (!t.isEmpty() && !out.contains(t)) out.add(t);
+        }
+        return out;
     }
 
     private void fillDescription(boolean force) {
@@ -450,11 +519,7 @@ public class ShareActivity extends Activity {
         it.name = name.getText().toString().trim();
         it.desc = desc.getText().toString().trim();
         it.folder = selectedFolder();
-        it.tags = new ArrayList<>();
-        for (String t : tags.getText().toString().split(",")) {
-            t = t.trim();
-            if (!t.isEmpty()) it.tags.add(t);
-        }
+        it.tags = currentTags();
         boolean metaKnown = meta != null && link.equals(sharedUrl);
         it.fillName = !metaKnown;
         it.fillDesc = !metaKnown && Prefs.autoDesc(this);

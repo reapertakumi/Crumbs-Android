@@ -28,12 +28,13 @@ final class Sync {
     private static final String CHANNEL = "sync";
 
     static final class Result {
-        boolean reached, signedIn = true;
+        boolean reached, signedIn = true, locked;
         int saved, dupes, failed, left;
         final List<String> notes = new ArrayList<>();
 
         String summary() {
             if (!reached) return left > 0 ? "Can't reach Crumbs. " + Ui.plural(left, "bookmark", "bookmarks") + " will sync later." : "Can't reach Crumbs.";
+            if (locked) return "Crumbs is locked. Open the app and type the key to finish syncing " + Ui.plural(left, "bookmark", "bookmarks") + ".";
             if (!signedIn) return "Sign in to Crumbs to finish syncing " + Ui.plural(left, "bookmark", "bookmarks") + ".";
             StringBuilder s = new StringBuilder();
             if (saved > 0) s.append("Saved ").append(Ui.plural(saved, "bookmark", "bookmarks")).append(". ");
@@ -46,6 +47,7 @@ final class Sync {
 
     private static final class Offline extends Exception {}
     private static final class SignedOut extends Exception {}
+    private static final class Locked extends Exception {}
 
     /** Runs a sync on a background thread. */
     static void kick(Context c) {
@@ -80,6 +82,7 @@ final class Sync {
             r.reached = true;
             try {
                 Net.Resp st = Net.get(c, base, "/api/state");
+                if (st.locked()) throw new Locked();
                 JSONObject user = st.json().optJSONObject("user");
                 if (user == null) throw new SignedOut();
                 String name = user.optString("displayName");
@@ -89,11 +92,17 @@ final class Sync {
                     if (!it.error.isEmpty() && !retryFailed) continue;
                     one(c, base, it, r);
                 }
-                Net.Resp all = Net.get(c, base, "/api/bookmarks");
-                if (all.ok()) Folders.store(c, all.json());
+                // the folder list on the phone: refreshed by the web view whenever you open Crumbs,
+                // so only download everything here when it's old
+                if (Folders.age(c) > 30 * 60_000L) {
+                    Net.Resp all = Net.get(c, base, "/api/bookmarks");
+                    if (all.ok()) Folders.store(c, all.json());
+                }
                 Prefs.p(c).edit().putLong("lastSync", System.currentTimeMillis()).apply();
             } catch (SignedOut e) {
                 r.signedIn = false;
+            } catch (Locked e) {
+                r.locked = true;
             } catch (Offline | IOException e) {
                 r.reached = false;
             }
@@ -102,7 +111,7 @@ final class Sync {
         }
     }
 
-    private static void one(Context c, String base, Pending.Item it, Result r) throws Offline, SignedOut {
+    private static void one(Context c, String base, Pending.Item it, Result r) throws Offline, SignedOut, Locked {
         try {
             JSONObject meta = null;
             if (it.serverId == 0) {
@@ -125,6 +134,7 @@ final class Sync {
                     res = Net.postJson(c, base, "/api/bookmarks", body);
                 }
                 if (res.code == 401) throw new SignedOut();
+                if (res.locked()) throw new Locked();
                 if (res.code == 409) {
                     r.dupes++;
                     r.notes.add(it.title() + ": " + res.error());
@@ -217,7 +227,10 @@ final class Sync {
             nm.createNotificationChannel(new NotificationChannel(CHANNEL, "Sync", NotificationManager.IMPORTANCE_LOW));
         }
         String title = null, text = null;
-        if (r.reached && !r.signedIn && r.left > 0) {
+        if (r.locked && r.left > 0) {
+            title = "Crumbs is locked";
+            text = "Open Crumbs and type the key. " + Ui.plural(r.left, "bookmark is", "bookmarks are") + " waiting on your phone.";
+        } else if (r.reached && !r.signedIn && r.left > 0) {
             title = "Sign in to Crumbs";
             text = Ui.plural(r.left, "bookmark is", "bookmarks are") + " waiting on your phone.";
         } else if (r.saved > 0 || r.dupes > 0 || r.failed > 0) {
@@ -225,7 +238,7 @@ final class Sync {
             text = r.summary();
         }
         if (title == null) return;
-        Intent open = new Intent(c, r.signedIn ? SettingsActivity.class : MainActivity.class)
+        Intent open = new Intent(c, r.signedIn && !r.locked ? SettingsActivity.class : MainActivity.class)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         PendingIntent pi = PendingIntent.getActivity(c, 0, open,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
