@@ -58,7 +58,7 @@ final class WebCache {
         String host = u.getHost();
         if (host == null || !host.equalsIgnoreCase(Uri.parse(base).getHost())) return null;
         String path = u.getPath() == null || u.getPath().isEmpty() ? "/" : u.getPath();
-        if (path.equals(BOOT)) return response("application/javascript", BOOT_JS.getBytes(StandardCharsets.UTF_8), 200, "no-store");
+        if (path.equals(BOOT)) return response("application/javascript", boot(), 200, "no-store");
         if (path.startsWith("/api/")) return null;
         String origin = u.getScheme() + "://" + u.getEncodedAuthority();
         try {
@@ -229,34 +229,17 @@ final class WebCache {
         f.delete();
     }
 
-    /**
-     * Runs first in every Crumbs page (served by the app at BOOT):
-     *  - tells the app the page colour, so the status bar matches (light, dark, color themes)
-     *  - after you sign in, asks Crumbs for a one-year token, so the app stays signed in
-     *  - hands the folder list, tags and saved links to the app (for the share sheet)
-     *  - saves exports (blob links) to Downloads
-     */
-    static final String BOOT_JS = "(function(){if(window.__crumbsApp)return;window.__crumbsApp=1;"
-            + "var A=window.CrumbsAndroid;if(!A)return;"
-            + "function bg(){try{var c=getComputedStyle(document.documentElement).backgroundColor;"
-            + "if((!c||c==='rgba(0, 0, 0, 0)')&&document.body)c=getComputedStyle(document.body).backgroundColor;A.theme(c||'')}catch(e){}}"
-            + "var bgT;function bgSoon(){clearTimeout(bgT);bgT=setTimeout(bg,60)}"
-            + "document.addEventListener('DOMContentLoaded',function(){bg();var o={attributes:true,attributeFilter:['data-theme','class','style']};"
-            + "new MutationObserver(bgSoon).observe(document.documentElement,o);if(document.body)new MutationObserver(bgSoon).observe(document.body,o)});"
-            + "try{matchMedia('(prefers-color-scheme: dark)').addEventListener('change',bgSoon)}catch(e){}"
-            + "var of=window.fetch;window.fetch=function(u,o){var p=of.apply(this,arguments);try{"
-            + "var path=(typeof u==='string'?u:(u&&u.url)||'').replace(location.origin,'').split('?')[0];"
-            + "var m=((o&&o.method)||'GET').toUpperCase();"
-            + "if(m==='POST'&&(path==='/api/login'||path==='/api/setup'||path==='/api/register')&&o&&typeof o.body==='string'){var b=o.body;"
-            + "p.then(function(r){if(r.ok)of('/api/token',{method:'POST',headers:{'Content-Type':'application/json'},body:b})"
-            + ".then(function(t){return t.ok?t.json():null}).then(function(j){if(j&&j.token)A.token(j.token)}).catch(function(){})}).catch(function(){})}"
-            + "else if(m==='POST'&&path==='/api/logout'){p.then(function(){A.token('')}).catch(function(){})}"
-            + "else if(m==='GET'&&path==='/api/bookmarks'){p.then(function(r){if(!r.ok)return;r.clone().json().then(function(d){"
-            + "setTimeout(function(){try{A.data(JSON.stringify({folders:d.folders||[],rows:(d.bookmarks||[]).map(function(x){return[x.url,x.folderId,x.tags||[]]})}))}catch(e){}},1200)})}).catch(function(){})}"
-            + "}catch(e){}return p};"
-            + "var oc=HTMLAnchorElement.prototype.click;HTMLAnchorElement.prototype.click=function(){"
-            + "if(this.download&&this.href.indexOf('blob:')===0){var n=this.download;"
-            + "fetch(this.href).then(function(r){return r.blob()}).then(function(b){var f=new FileReader();"
-            + "f.onload=function(){var s=String(f.result);A.save(s.substring(s.indexOf(',')+1),n,b.type||'application/octet-stream')};"
-            + "f.readAsDataURL(b)});return}return oc.apply(this,arguments)};})();";
+    private static byte[] boot;
+
+    /** The start-up script (res/raw/crumbs_boot.js), read once. */
+    private byte[] boot() {
+        if (boot == null) {
+            try (java.io.InputStream in = c.getResources().openRawResource(R.raw.crumbs_boot)) {
+                boot = Net.readAll(in, 1 << 20);
+            } catch (Exception e) {
+                boot = new byte[0];
+            }
+        }
+        return boot;
+    }
 }

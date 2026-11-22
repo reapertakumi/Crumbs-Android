@@ -504,6 +504,57 @@ public class MainActivity extends Activity implements WebCache.Listener {
             }
         }
 
+        /** For the "Android app" section in Crumbs' Settings. */
+        @JavascriptInterface
+        public String appInfo() {
+            return info(null).toString();
+        }
+
+        @JavascriptInterface
+        public void openSettings() {
+            ui.post(() -> startActivity(new Intent(MainActivity.this, SettingsActivity.class)));
+        }
+
+        @JavascriptInterface
+        public void checkUpdate() {
+            new Thread(() -> {
+                String err = null;
+                Updater.Release r = null;
+                try {
+                    r = Updater.check(MainActivity.this);
+                } catch (Exception e) {
+                    err = "couldn't check (" + e.getMessage() + ")";
+                }
+                final Updater.Release fr = r;
+                final String js = "window.__crumbsAppInfo&&__crumbsAppInfo(" + info(err) + ")";
+                ui.post(() -> {
+                    if (web != null) web.evaluateJavascript(js, null);
+                    if (fr != null) offerUpdate(fr);
+                });
+            }, "crumbs-update-check").start();
+        }
+
+        @JavascriptInterface
+        public void installUpdate() {
+            ui.post(() -> {
+                if (update == null) update = Updater.known(MainActivity.this);
+                MainActivity.this.installUpdate();
+            });
+        }
+
+        private org.json.JSONObject info(String error) {
+            org.json.JSONObject o = new org.json.JSONObject();
+            Updater.Release k = Updater.known(MainActivity.this);
+            try {
+                o.put("version", Ui.version(MainActivity.this))
+                        .put("update", k == null ? "" : k.version)
+                        .put("checked", Prefs.p(MainActivity.this).getLong("updChecked", 0) > 0)
+                        .put("error", error == null ? "" : error);
+            } catch (Exception ignored) {
+            }
+            return o;
+        }
+
         /** Folders, tags and saved links, for the share sheet. */
         @JavascriptInterface
         public void data(String json) {
