@@ -3,6 +3,14 @@
 All releases of Crumbs for Android. Download them from
 [GitHub Releases](https://github.com/reapertakumi/Crumbs-Android/releases).
 
+## 2.0.1 (2026-12-05)
+
+### Fixed
+- **Away address over Tailscale on mobile data.** The app gave the away address only 3 seconds to answer. On mobile
+  data the phone often reaches the Pi through a Tailscale relay, and the first connection after the phone was idle can
+  take longer, so the app said *offline* while the browser could open Crumbs. The away address now gets up to
+  10 seconds. The home address still gives up after 3 seconds, so being away from home is noticed just as quickly.
+
 ## 2.0.0 (2026-12-05)
 
 **A real phone app.** Version 1 showed the Crumbs web page inside the app. Version 2 is a native app (Kotlin and

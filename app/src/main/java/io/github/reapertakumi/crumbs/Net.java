@@ -70,7 +70,7 @@ final class Net {
         String home = Prefs.home(c), remote = Prefs.remote(c);
         String found;
         if (home.isEmpty() || remote.isEmpty()) {
-            found = probe(c, home.isEmpty() ? remote : home, 4000);
+            found = home.isEmpty() ? probe(c, remote, AWAY_TIMEOUT, AWAY_TIMEOUT) : probe(c, home, 4000, 3000);
         } else {
             found = race(c, home, remote);
         }
@@ -80,16 +80,22 @@ final class Net {
         return found;
     }
 
+    /**
+     * How long the away address (Tailscale) may take to answer. On mobile data the phone often reaches the Pi
+     * through a Tailscale relay, and the first connection after the phone was idle can take several seconds.
+     */
+    static final int AWAY_TIMEOUT = 10_000;
+
     /** Both at once; home wins if it answers within 700 ms of the away address. */
     private static String race(Context c, String home, String remote) {
         final String[] got = new String[2];
         final CountDownLatch homeDone = new CountDownLatch(1), remoteDone = new CountDownLatch(1);
-        new Thread(() -> { got[0] = probe(c, home, 3500); homeDone.countDown(); }, "probe-home").start();
-        new Thread(() -> { got[1] = probe(c, remote, 4000); remoteDone.countDown(); }, "probe-away").start();
+        new Thread(() -> { got[0] = probe(c, home, 3500, 3000); homeDone.countDown(); }, "probe-home").start();
+        new Thread(() -> { got[1] = probe(c, remote, AWAY_TIMEOUT, AWAY_TIMEOUT); remoteDone.countDown(); }, "probe-away").start();
         try {
             if (homeDone.await(900, TimeUnit.MILLISECONDS) && got[0] != null) return got[0];
             // home is slow or gone: take away as soon as it answers
-            remoteDone.await(4500, TimeUnit.MILLISECONDS);
+            remoteDone.await(AWAY_TIMEOUT + 500, TimeUnit.MILLISECONDS);
             if (got[1] != null) return got[0] != null ? got[0] : got[1];
             homeDone.await(4000, TimeUnit.MILLISECONDS);
             return got[0];
@@ -99,10 +105,10 @@ final class Net {
     }
 
     /** Returns the origin that answers for base (following a redirect to https), or null. */
-    static String probe(Context c, String base, int timeout) {
+    static String probe(Context c, String base, int timeout, int connectTimeout) {
         if (base == null || base.isEmpty()) return null;
         try {
-            Resp r = call(c, base, "GET", "/api/state", null, null, timeout);
+            Resp r = call(c, base, "GET", "/api/state", null, null, timeout, connectTimeout);
             return r.code > 0 ? r.origin : null;
         } catch (IOException e) {
             return null;
@@ -123,9 +129,13 @@ final class Net {
 
     /** Opens a connection with the Crumbs trust rules (pinned self-signed certificates). */
     static HttpURLConnection open(Context c, String url, int timeout) throws IOException {
+        return open(c, url, timeout, Math.min(timeout, 3000));
+    }
+
+    static HttpURLConnection open(Context c, String url, int timeout, int connectTimeout) throws IOException {
         HttpURLConnection con = (HttpURLConnection) new URL(url).openConnection();
         if (con instanceof HttpsURLConnection) Tls.apply(c, (HttpsURLConnection) con);
-        con.setConnectTimeout(Math.min(timeout, 3000));
+        con.setConnectTimeout(connectTimeout);
         con.setReadTimeout(timeout);
         con.setInstanceFollowRedirects(false);
         con.setUseCaches(false);
@@ -135,9 +145,14 @@ final class Net {
 
     static Resp call(Context c, String base, String method, String path, byte[] body, String type, int timeout)
             throws IOException {
+        return call(c, base, method, path, body, type, timeout, Math.min(timeout, 3000));
+    }
+
+    static Resp call(Context c, String base, String method, String path, byte[] body, String type, int timeout,
+                     int connectTimeout) throws IOException {
         String origin = base;
         for (int hop = 0; hop < 3; hop++) {
-            HttpURLConnection con = open(c, origin + path, timeout);
+            HttpURLConnection con = open(c, origin + path, timeout, connectTimeout);
             try {
                 con.setRequestMethod(method);
                 con.setRequestProperty("Accept", "application/json, image/*;q=0.9, */*;q=0.5");
