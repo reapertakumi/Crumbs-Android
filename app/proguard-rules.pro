@@ -1,4 +1,2 @@
-# Methods the web page calls through addJavascriptInterface
--keepclassmembers class * {
-    @android.webkit.JavascriptInterface <methods>;
-}
+# Nothing reflective: the app uses org.json and plain classes.
+-dontwarn org.jetbrains.annotations.**

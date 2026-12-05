@@ -1,16 +1,11 @@
 package io.github.reapertakumi.crumbs;
 
 import android.content.Context;
-import android.net.http.SslCertificate;
-import android.os.Build;
-import android.os.Bundle;
 
-import java.io.ByteArrayInputStream;
 import java.security.KeyStore;
 import java.security.MessageDigest;
 import java.security.cert.Certificate;
 import java.security.cert.CertificateException;
-import java.security.cert.CertificateFactory;
 import java.security.cert.X509Certificate;
 import java.util.HashMap;
 import java.util.Map;
@@ -57,24 +52,6 @@ final class Tls {
                 s.append(String.format("%02X", d[i]));
             }
             return s.toString();
-        } catch (Exception e) {
-            return "";
-        }
-    }
-
-    /** The fingerprint of a certificate the web view complains about. */
-    @SuppressWarnings("deprecation")
-    static String fingerprint(SslCertificate sc) {
-        try {
-            if (sc == null) return "";
-            if (Build.VERSION.SDK_INT >= 29 && sc.getX509Certificate() != null) {
-                return fingerprint(sc.getX509Certificate());
-            }
-            Bundle b = SslCertificate.saveState(sc);
-            byte[] raw = b.getByteArray("x509-certificate");
-            if (raw == null) return "";
-            Certificate c = CertificateFactory.getInstance("X.509").generateCertificate(new ByteArrayInputStream(raw));
-            return fingerprint(c);
         } catch (Exception e) {
             return "";
         }

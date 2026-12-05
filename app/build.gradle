@@ -1,21 +1,32 @@
 plugins {
     id "com.android.application"
+    id "org.jetbrains.kotlin.android"
+    id "org.jetbrains.kotlin.plugin.compose"
 }
 
 // Release signing comes from environment variables (GitHub Actions secrets or a
 // local keystore). Without them the release APK is signed with the debug key.
 def ks = System.getenv("CRUMBS_KEYSTORE")
 
+// "2.3.1" -> 20301. Version codes only ever go up, so v2 installs over v1 (100 + build number).
+def appVersion = System.getenv("CRUMBS_VERSION_NAME") ?: "2.0.0"
+def codeFor = { String v ->
+    def p = v.replaceAll(/[^0-9.].*$/, "").tokenize(".").collect { it as int } + [0, 0, 0]
+    return p[0] * 10000 + p[1] * 100 + p[2]
+}
+
 android {
     namespace "io.github.reapertakumi.crumbs"
-    compileSdk 35
+    compileSdk 36
 
     defaultConfig {
         applicationId "io.github.reapertakumi.crumbs"
-        minSdk 26
-        targetSdk 35
-        versionCode Integer.parseInt(System.getenv("CRUMBS_VERSION_CODE") ?: "1")
-        versionName System.getenv("CRUMBS_VERSION_NAME") ?: "1.0.0"
+        // Android 6.0: the oldest version today's AndroidX and Compose support.
+        minSdk 23
+        targetSdk 36
+        versionCode Integer.parseInt(System.getenv("CRUMBS_VERSION_CODE") ?: codeFor(appVersion).toString())
+        versionName appVersion
+        vectorDrawables.useSupportLibrary = false
     }
 
     signingConfigs {
@@ -37,6 +48,17 @@ android {
             proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
             signingConfig ks ? signingConfigs.release : signingConfigs.debug
         }
+        // Test builds install next to the real app ("Crumbs dev"), so they never clash with its signature.
+        debug {
+            applicationIdSuffix ".dev"
+            versionNameSuffix "-dev"
+            resValue "string", "app_name", "Crumbs dev"
+        }
+    }
+
+    buildFeatures {
+        compose true
+        buildConfig true
     }
 
     compileOptions {
@@ -44,7 +66,37 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
 
+    packaging {
+        resources {
+            excludes += ["/META-INF/{AL2.0,LGPL2.1}", "/META-INF/*.version", "/kotlin/**", "DebugProbesKt.bin"]
+        }
+    }
+
     lint {
         abortOnError false
     }
+}
+
+kotlin {
+    compilerOptions.jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
+    compilerOptions {
+        freeCompilerArgs.addAll([
+            "-opt-in=androidx.compose.material3.ExperimentalMaterial3Api",
+            "-opt-in=androidx.compose.foundation.ExperimentalFoundationApi",
+            "-opt-in=androidx.compose.foundation.layout.ExperimentalLayoutApi",
+        ])
+    }
+}
+
+dependencies {
+    def bom = platform("androidx.compose:compose-bom:2025.10.00")
+    implementation bom
+    implementation "androidx.compose.ui:ui"
+    implementation "androidx.compose.foundation:foundation"
+    implementation "androidx.compose.material3:material3"
+    implementation "androidx.compose.material:material-icons-core"
+    implementation "androidx.activity:activity-compose:1.11.0"
+    implementation "androidx.lifecycle:lifecycle-runtime-compose:2.9.4"
+    implementation "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2"
+    debugImplementation "androidx.compose.ui:ui-tooling"
 }

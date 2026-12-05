@@ -2,7 +2,6 @@ package io.github.reapertakumi.crumbs;
 
 import android.content.Context;
 import android.net.Uri;
-import android.webkit.CookieManager;
 
 import org.json.JSONObject;
 
@@ -24,7 +23,7 @@ import javax.net.ssl.HttpsURLConnection;
  * Finding the server is fast: home and away addresses are tried at the same
  * time, and home wins if it answers within a moment. The answer is remembered
  * until the network changes. Requests are signed with the app's token
- * (Authorization: Bearer), which is the same session the web view uses.
+ * (Authorization: Bearer) and carry X-Crumbs-Client, like the browser extension.
  */
 final class Net {
     private Net() {}
@@ -142,6 +141,7 @@ final class Net {
             try {
                 con.setRequestMethod(method);
                 con.setRequestProperty("Accept", "application/json, image/*;q=0.9, */*;q=0.5");
+                con.setRequestProperty("X-Crumbs-Client", "android");
                 String token = Prefs.session(c);
                 if (!token.isEmpty()) con.setRequestProperty("Authorization", "Bearer " + token);
                 if (body != null) {
@@ -184,42 +184,4 @@ final class Net {
     }
 
     static String enc(String s) { return Uri.encode(s); }
-
-    // ---- one sign-in for the web view and the app ----
-
-    /** Copies the session cookie the web view holds into the app (UI thread). */
-    static void captureCookie(Context c, String base) {
-        try {
-            String all = CookieManager.getInstance().getCookie(base);
-            if (all == null) return;
-            for (String part : all.split(";")) {
-                String p = part.trim();
-                if (p.startsWith(COOKIE + "=")) {
-                    String token = p.substring(COOKIE.length() + 1);
-                    if (!token.isEmpty()) Prefs.setSession(c, token);
-                    return;
-                }
-            }
-        } catch (Exception ignored) {
-        }
-    }
-
-    /** Puts the app's token into the web view as its session cookie, for every Crumbs address. */
-    static void giveCookie(Context c, boolean overwrite) {
-        String token = Prefs.session(c);
-        if (token.isEmpty()) return;
-        try {
-            CookieManager cm = CookieManager.getInstance();
-            for (String base : new String[]{Prefs.home(c), Prefs.remote(c), lastGood(c)}) {
-                if (base == null || base.isEmpty()) continue;
-                String have = cm.getCookie(base);
-                if (!overwrite && have != null && have.contains(COOKIE + "=")) continue;
-                boolean https = base.startsWith("https:");
-                cm.setCookie(base, COOKIE + "=" + token + "; Path=/; Max-Age=31536000; SameSite=Lax"
-                        + (https ? "; Secure" : ""));
-            }
-            cm.flush();
-        } catch (Exception ignored) {
-        }
-    }
 }

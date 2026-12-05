@@ -96,4 +96,15 @@ final class Links {
     static boolean isHttp(String url) {
         return url != null && url.matches("(?i)^https?://[^\\s/]+.*");
     }
+
+    /** "www.example.com" -> "example.com". */
+    static String host(String url) {
+        try {
+            String h = Uri.parse(url).getHost();
+            if (h == null) return url == null ? "" : url;
+            return h.startsWith("www.") ? h.substring(4) : h;
+        } catch (Exception e) {
+            return url == null ? "" : url;
+        }
+    }
 }

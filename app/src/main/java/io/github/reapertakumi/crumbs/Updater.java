@@ -122,7 +122,9 @@ final class Updater {
     }
 
     /** Checks in the background if it's been a while. Calls back (on any thread) with a newer release. */
-    static void maybeCheck(Context c, java.util.function.Consumer<Release> onNewer) {
+    interface OnNewer { void accept(Release r); }
+
+    static void maybeCheck(Context c, OnNewer onNewer) {
         if (!autoCheck(c)) return;
         Release k = known(c);
         if (k != null) {
@@ -183,7 +185,7 @@ final class Updater {
                     con.setInstanceFollowRedirects(true);
                     int code = con.getResponseCode();
                     if (code != 200) throw new IOException("download answered " + code);
-                    long total = con.getContentLengthLong() > 0 ? con.getContentLengthLong() : r.size;
+                    long total = con.getContentLength() > 0 ? con.getContentLength() : r.size;
                     try (InputStream in = con.getInputStream(); OutputStream out = s.openWrite("crumbs.apk", 0, total > 0 ? total : -1)) {
                         byte[] buf = new byte[64 * 1024];
                         long done = 0;
@@ -213,7 +215,7 @@ final class Updater {
     // ---- daily background check ----
 
     static void schedule(Context c) {
-        JobScheduler js = c.getSystemService(JobScheduler.class);
+        JobScheduler js = (JobScheduler) c.getSystemService(Context.JOB_SCHEDULER_SERVICE);
         if (js == null) return;
         if (!autoCheck(c)) {
             js.cancel(JOB_ID);
@@ -233,13 +235,16 @@ final class Updater {
             Release r = check(c);
             if (r == null || r.version.equals(Prefs.p(c).getString("updNotified", ""))) return;
             Prefs.p(c).edit().putString("updNotified", r.version).apply();
-            NotificationManager nm = c.getSystemService(NotificationManager.class);
+            NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
             if (nm == null) return;
-            nm.createNotificationChannel(new NotificationChannel(CHANNEL, "Updates", NotificationManager.IMPORTANCE_LOW));
+            if (Build.VERSION.SDK_INT >= 26) {
+                nm.createNotificationChannel(new NotificationChannel(CHANNEL, "Updates", NotificationManager.IMPORTANCE_LOW));
+            }
             PendingIntent open = PendingIntent.getActivity(c, 2,
                     new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                     PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-            nm.notify(2, new Notification.Builder(c, CHANNEL)
+            Notification.Builder nb = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(c, CHANNEL) : new Notification.Builder(c);
+            nm.notify(2, nb
                     .setSmallIcon(R.drawable.ic_notify)
                     .setContentTitle("Crumbs " + r.version + " is ready")
                     .setContentText("Open Crumbs and tap Update.")

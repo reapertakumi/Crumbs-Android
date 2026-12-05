@@ -3,6 +3,8 @@ package io.github.reapertakumi.crumbs;
 import android.content.Context;
 import android.content.SharedPreferences;
 
+import org.json.JSONObject;
+
 /** App settings, kept in one SharedPreferences file. */
 final class Prefs {
     private Prefs() {}
@@ -34,13 +36,31 @@ final class Prefs {
         return f == LAST_USED ? lastFolder(c) : f;
     }
 
-    /** The Crumbs session token (the crumbs_session cookie) copied from the web view. */
+    /** The Crumbs sign-in token (from /api/token, or the session v1 copied from its web view). */
     static String session(Context c) { return p(c).getString("session", ""); }
     static void setSession(Context c, String token) {
         if (!token.equals(session(c))) p(c).edit().putString("session", token).apply();
     }
 
     static String user(Context c) { return p(c).getString("user", ""); }
+    static String username(Context c) { return p(c).getString("username", ""); }
+    static boolean guest(Context c) { return p(c).getBoolean("guest", false); }
+
+    /** Who you are signed in as, from /api/state. */
+    static void setUser(Context c, JSONObject u, boolean guest) {
+        String name = u.optString("displayName");
+        p(c).edit()
+                .putString("user", name.isEmpty() ? u.optString("username") : name)
+                .putString("username", u.optString("username"))
+                .putBoolean("isAdmin", u.optBoolean("isAdmin"))
+                .putBoolean("guest", guest)
+                .apply();
+    }
+
+    /** Download every thumbnail after a sync, so the app works offline. */
+    static boolean offlineThumbs(Context c) { return p(c).getBoolean("offlineThumbs", true); }
+    /** ...also on mobile data (otherwise only on Wi-Fi; pictures you scroll to always load). */
+    static boolean thumbsOnMobile(Context c) { return p(c).getBoolean("thumbsOnMobile", false); }
     static long lastSync(Context c) { return p(c).getLong("lastSync", 0); }
 
     /** Turns "192.168.1.20:9099/" into "http://192.168.1.20:9099". */

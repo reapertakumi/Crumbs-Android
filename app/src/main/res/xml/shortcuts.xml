@@ -1,15 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
     <shortcut
-        android:shortcutId="settings"
+        android:shortcutId="add"
         android:enabled="true"
-        android:icon="@drawable/ic_settings"
-        android:shortcutShortLabel="@string/settings_short"
-        android:shortcutLongLabel="@string/settings">
+        android:icon="@drawable/ic_add"
+        android:shortcutShortLabel="@string/add_short"
+        android:shortcutLongLabel="@string/add_short">
         <intent
-            android:action="android.intent.action.VIEW"
+            android:action="io.github.reapertakumi.crumbs.ADD"
             android:targetPackage="io.github.reapertakumi.crumbs"
-            android:targetClass="io.github.reapertakumi.crumbs.SettingsActivity" />
+            android:targetClass="io.github.reapertakumi.crumbs.MainActivity" />
     </shortcut>
     <shortcut
         android:shortcutId="sync"
@@ -20,6 +20,17 @@
         <intent
             android:action="io.github.reapertakumi.crumbs.SYNC"
             android:targetPackage="io.github.reapertakumi.crumbs"
-            android:targetClass="io.github.reapertakumi.crumbs.SettingsActivity" />
+            android:targetClass="io.github.reapertakumi.crumbs.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="settings"
+        android:enabled="true"
+        android:icon="@drawable/ic_settings"
+        android:shortcutShortLabel="@string/settings_short"
+        android:shortcutLongLabel="@string/settings">
+        <intent
+            android:action="io.github.reapertakumi.crumbs.SETTINGS"
+            android:targetPackage="io.github.reapertakumi.crumbs"
+            android:targetClass="io.github.reapertakumi.crumbs.MainActivity" />
     </shortcut>
 </shortcuts>
