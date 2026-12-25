@@ -1,7 +1,6 @@
 package io.github.reapertakumi.crumbs
 
 import android.app.Activity
-import android.os.Build
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -9,10 +8,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -25,6 +26,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -43,6 +45,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
@@ -50,7 +53,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
-fun SettingsScreen(onSignedOut: () -> Unit) {
+fun SettingsScreen(bottom: Dp, onSignedOut: () -> Unit, top: @Composable () -> Unit = {}) {
     val c = LocalContext.current
     val look by Look.state.collectAsState()
     val status by Sync.status.collectAsState()
@@ -60,10 +63,44 @@ fun SettingsScreen(onSignedOut: () -> Unit) {
     fun bool(key: String, def: Boolean) = prefsTick.let { Prefs.p(c).getBoolean(key, def) }
     fun setBool(key: String, v: Boolean) { Prefs.p(c).edit().putBoolean(key, v).apply(); prefsTick++ }
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 96.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = bottom).imePadding()) {
+        top()
+
+        // ---- look ----
+        Section("Layout")
+        LayoutPicker(look.layout) { v ->
+            // the compact list is a list with just names; leaving it brings the pictures and the rest back
+            if (v != look.layout) Look.set(c) {
+                if (v == "compact") it.copy(layout = v, view = "list", showTags = false, showDesc = false)
+                else if (it.layout == "compact") it.copy(layout = v, view = "grid", showTags = true, showDesc = true)
+                else it.copy(layout = v)
+            }
+        }
+        Spacer(Modifier.size(8.dp))
+        if (look.layout != "compact") Toggle("More on Home", when (look.layout) {
+            "bar" -> "Numbers, Newest and Rediscover above your crumbs"; "menu" -> "Numbers and Newest above your crumbs"; else -> "The first crumb is shown large" },
+            look.panels) { v -> Look.set(c) { it.copy(panels = v) } }
+        if (look.layout != "bar") Toggle("Tags in the menu", null, look.drawerTags) { v -> Look.set(c) { it.copy(drawerTags = v) } }
+
+        Section("Theme")
+        ThemePicker(look) { v -> Look.set(c) { it.copy(theme = v) } }
+        Text("“Same as web page” follows the colors, accent and pen changes you pick in Crumbs, after each sync.", fontSize = 12.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
+        Label("Dark mode")
+        Choice(listOf("system" to "System", "light" to "Light", "dark" to "Dark"), look.dark) { v -> Look.set(c) { it.copy(dark = v) } }
+
+        Section("Crumbs list")
+        Label("View")
+        Choice(listOf("grid" to "Grid", "list" to "List", "dense" to "Dense"), look.view) { v -> Look.set(c) { it.copy(view = v) } }
+        Toggle("Swipe a row for quick actions", "In the list view: swipe left for Star, Move and Trash", look.swipe) { v -> Look.set(c) { it.copy(swipe = v) } }
+        Toggle("Show tags", null, look.showTags) { v -> Look.set(c) { it.copy(showTags = v) } }
+        Toggle("Show descriptions", "In the list view", look.showDesc) { v -> Look.set(c) { it.copy(showDesc = v) } }
+        Toggle("Show the site", null, look.showSite) { v -> Look.set(c) { it.copy(showSite = v) } }
+        Toggle("Show favicons", null, look.showFavicon) { v -> Look.set(c) { it.copy(showFavicon = v) } }
+        Toggle("Folders include their subfolders", null, look.subfolders) { v -> Look.set(c) { it.copy(subfolders = v) } }
 
         // ---- account and server ----
-        Section("Crumbs")
+        Section("Your Crumbs")
         var home by remember { mutableStateOf(Prefs.home(c)) }
         var away by remember { mutableStateOf(Prefs.remote(c)) }
         var test by remember { mutableStateOf("") }
@@ -157,35 +194,6 @@ fun SettingsScreen(onSignedOut: () -> Unit) {
             TextButton(onClick = { Thumbs.clear(c); prefsTick++ }) { Text("Clear") }
         }
 
-        // ---- look ----
-        Section("Appearance")
-        Label("Colors")
-        Choice(listOf("crumbs" to "Crumbs", "dynamic" to "Material You"), look.palette) { v -> Look.set(c) { it.copy(palette = v) } }
-        if (look.palette == "dynamic" && Build.VERSION.SDK_INT < 31) {
-            Text("Material You needs Android 12 or newer; Crumbs' colors are used.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Label("Dark mode")
-        Choice(listOf("system" to "System", "light" to "Light", "dark" to "Dark"), look.dark) { v -> Look.set(c) { it.copy(dark = v) } }
-
-        Section("Crumbs list")
-        Label("View")
-        Choice(listOf("grid" to "Grid", "list" to "List", "dense" to "Dense"), look.view) { v -> Look.set(c) { it.copy(view = v) } }
-        Toggle("Show tags", null, look.showTags) { v -> Look.set(c) { it.copy(showTags = v) } }
-        Toggle("Show descriptions", "In the list view", look.showDesc) { v -> Look.set(c) { it.copy(showDesc = v) } }
-        Toggle("Show the site", null, look.showSite) { v -> Look.set(c) { it.copy(showSite = v) } }
-        Toggle("Show favicons", null, look.showFavicon) { v -> Look.set(c) { it.copy(showFavicon = v) } }
-        Toggle("Folders include their subfolders", null, look.subfolders) { v -> Look.set(c) { it.copy(subfolders = v) } }
-
-        Section("Navigation")
-        Toggle("Bottom bar", "Tabs at the bottom of the screen. The side menu is always there.", look.bottomBar) { v -> Look.set(c) { it.copy(bottomBar = v) } }
-        if (look.bottomBar) {
-            Toggle("  Folders tab", null, look.tabFolders) { v -> Look.set(c) { it.copy(tabFolders = v) } }
-            Toggle("  Tags tab", null, look.tabTags) { v -> Look.set(c) { it.copy(tabTags = v) } }
-            Toggle("  Trash tab", null, look.tabTrash) { v -> Look.set(c) { it.copy(tabTrash = v) } }
-            Toggle("  Settings tab", null, look.tabSettings) { v -> Look.set(c) { it.copy(tabSettings = v) } }
-        }
-        Toggle("Tags in the side menu", null, look.drawerTags) { v -> Look.set(c) { it.copy(drawerTags = v) } }
-
         // ---- sharing ----
         Section("Share → Crumbs")
         Label("When I share a link")
@@ -200,10 +208,14 @@ fun SettingsScreen(onSignedOut: () -> Unit) {
 
         // ---- updates ----
         Section("Updates")
-        UpdatesSection(bool("updCheck", true), bool("updInstall", false), { setBool("updCheck", it); Updater.schedule(c) }) { setBool("updInstall", it) }
+        UpdatesSection(bool("updCheck", true), bool("updInstall", true), { setBool("updCheck", it); Updater.schedule(c) }) { setBool("updInstall", it) }
 
         Section("About")
         Text("Crumbs for Android ${Ui.version(c)}", fontSize = 14.sp)
+        Row {
+            TextButton(onClick = { openLink(c, "https://github.com/" + Updater.REPO) }) { Text("Source code") }
+            TextButton(onClick = { openLink(c, "https://github.com/" + Updater.REPO + "/issues") }) { Text("Report a problem") }
+        }
         Text("A native app for your self-hosted Crumbs. It talks only to your Pi and, for updates, to GitHub.",
             fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
@@ -221,39 +233,30 @@ private fun pendingWhat(b: Bookmark) = when {
 @Composable
 private fun UpdatesSection(check: Boolean, install: Boolean, onCheck: (Boolean) -> Unit, onInstall: (Boolean) -> Unit) {
     val c = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var found by remember { mutableStateOf(Updater.known(c)) }
-    var msg by remember { mutableStateOf("") }
-    var progress by remember { mutableStateOf(-2) }
-    Toggle("Check for updates automatically", "From GitHub Releases", check, onCheck)
-    Toggle("Install updates as soon as they're found", null, install, onInstall)
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        OutlinedButton(onClick = {
-            msg = "Checking…"
-            scope.launch {
-                msg = try {
-                    val r = withContext(Dispatchers.IO) { Updater.check(c) }
-                    found = r
-                    if (r == null) "You have the newest version." else "Crumbs ${r.version} is ready."
-                } catch (e: Exception) {
-                    "Couldn't check: ${e.message}"
-                }
-            }
-        }) { Text("Check now") }
-        found?.let { r ->
-            Button(enabled = progress < 0, onClick = {
-                val a = c as? Activity ?: return@Button
-                if (!Updater.mayInstall(a)) return@Button
-                progress = 0
-                Updater.install(c, r, object : Updater.Progress {
-                    override fun at(percent: Int) { progress = percent }
-                    override fun failed(why: String) { progress = -2; msg = "Update failed: $why" }
-                })
-            }) { Text("Update to ${r.version}") }
+    val s by Updater.state.collectAsState()
+    var notes by remember { mutableStateOf(false) }
+    // Android's permission can change while you're in its settings
+    var allowed by remember { mutableStateOf(Updater.allowed(c)) }
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) { allowed = Updater.allowed(c); onPauseOrDispose { } }
+    Toggle("Check for updates", "When you open the app and once a day", check, onCheck)
+    if (check) Toggle("Install by itself", "On Wi-Fi, while you aren't using Crumbs", install, onInstall)
+    if (check && install && !allowed) Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+        Row(Modifier.padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Android needs your OK once before Crumbs can install its own updates.", fontSize = 13.sp, modifier = Modifier.weight(1f))
+            TextButton(onClick = { (c as? Activity)?.let { Updater.mayInstall(it) } }) { Text("Allow") }
         }
     }
-    if (progress >= 0) LinearProgressIndicator(progress = { progress / 100f }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
-    if (msg.isNotEmpty()) Text(msg, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
+    val r = s.release
+    Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        OutlinedButton(onClick = { Updater.checkNow(c) }, enabled = !s.checking && !s.busy) { Text(if (s.checking) "Checking…" else "Check now") }
+        if (r != null) Button(enabled = !s.busy, onClick = { startUpdate(c as? Activity, r) }) { Text("Update to ${r.version}") }
+        if (r != null) TextButton(onClick = { notes = true }) { Text("What's new") }
+    }
+    if (s.busy) LinearProgressIndicator(progress = { s.percent / 100f }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
+    val last = Prefs.p(c).getLong("updChecked", 0)
+    Text(s.message.ifEmpty { "Version ${Ui.version(c)}. " + if (last > 0) "Last checked " + Ui.ago(last) + "." else "Not checked yet." }, fontSize = 13.sp,
+        color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
+    if (notes && r != null) NotesDialog(r) { notes = false }
 }
 
 @Composable

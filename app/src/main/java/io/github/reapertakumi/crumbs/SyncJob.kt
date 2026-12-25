@@ -3,12 +3,12 @@ package io.github.reapertakumi.crumbs
 import android.app.job.JobParameters
 import android.app.job.JobService
 
-/** Background work: syncing (whenever Android sees a network) and the daily update check. */
+/** Background work: syncing (whenever Android sees a network), the daily update check and installing updates. */
 class SyncJob : JobService() {
     override fun onStartJob(params: JobParameters): Boolean {
         Thread({
-            if (params.jobId == Updater.JOB_ID) {
-                Updater.backgroundCheck(applicationContext)
+            if (params.jobId == Updater.JOB_ID || params.jobId == Updater.INSTALL_JOB_ID) {
+                Updater.background(applicationContext, look = params.jobId == Updater.JOB_ID)
                 jobFinished(params, false)
                 return@Thread
             }
@@ -21,5 +21,5 @@ class SyncJob : JobService() {
         return true
     }
 
-    override fun onStopJob(params: JobParameters) = true
+    override fun onStopJob(params: JobParameters) = params.jobId != Updater.INSTALL_JOB_ID
 }

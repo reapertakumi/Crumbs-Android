@@ -1,14 +1,15 @@
-**Crumbs for Android 2.0.1: Tailscale on mobile data.**
+**Crumbs for Android 2.1: four layouts, your web themes, and updates that install themselves.**
 
-- **Fixed: "can't reach Crumbs" over Tailscale on mobile data.** The app gave your away address only 3 seconds to
-  answer. On mobile data your phone often reaches the Pi through a Tailscale relay, and the first connection after the
-  phone was idle can take longer, so the app said *offline* while the browser could open Crumbs. The away address
-  now gets up to 10 seconds. Home is still checked first and given up on after 3 seconds.
+**On 2.0? Update once by hand:** Settings → Updates → **Check now** → **Update**. From this version on, the app does it
+by itself.
 
-Make sure Settings → **Away address** has your Pi's Tailscale address with the port, for example
-`http://100.x.y.z:9099`, then tap **Save & test**.
+- **Four layouts:** Bottom bar, Search at the bottom, Compact list, Side menu.
+- **The same theme as your Crumbs web page**, or one of 35 themes just for the phone, or Material You.
+- **Favorites**, in sync with Crumbs.
+- **Quick add**, and swipe a row for Star, Move and Trash.
+- **Home** with your numbers, the newest crumbs and old ones to rediscover.
+- **Updates by itself** on Wi-Fi while you aren't using the app, or with one tap. Every download is checked.
 
-New in 2.0 (a native phone app, offline first, three views, dark mode and more): see the
-[changelog](https://github.com/reapertakumi/Crumbs-Android/blob/main/CHANGELOG.md).
+Everything in detail: [changelog](https://github.com/reapertakumi/Crumbs-Android/blob/main/CHANGELOG.md).
 
 **Install:** download the `.apk` below and open it, or tap **Update** in the app.

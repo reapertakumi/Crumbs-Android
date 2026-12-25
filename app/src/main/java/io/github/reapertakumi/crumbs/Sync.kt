@@ -111,6 +111,7 @@ object Sync {
                 var server = download(c, base)
                 if (push(c, base, server, manual, notes)) server = download(c, base)
                 merge(server)
+                WebLook.pick(server.prefs).let { w -> if (w.isNotEmpty()) Look.set(c) { it.copy(web = w) } }
                 Thumbs.retryFailed()
 
                 val t = System.currentTimeMillis()
@@ -154,6 +155,8 @@ object Sync {
         val tags: List<String>,
         val tagColors: Map<String, String>,
         val trashDays: Int,
+        /** Your look settings on the web page. */
+        val prefs: JSONObject?,
     ) {
         val byId = bookmarks.associateBy { it.id }
         val folderIds = folders.map { it.id }.toHashSet()
@@ -171,6 +174,7 @@ object Sync {
             tags = o.optJSONArray("tags").strings(),
             tagColors = o.optJSONObject("tagColors").stringMap(),
             trashDays = o.optInt("trashDays", 30),
+            prefs = o.optJSONObject("prefs"),
         )
     }
 
@@ -191,12 +195,13 @@ object Sync {
             out.add(
                 when {
                     p == null -> sv
-                    p.dirty -> p.copy(thumb = sv.thumb, icon = sv.icon, link = sv.link, created = sv.created, updated = sv.updated)
+                    p.dirty -> p.copy(thumb = sv.thumb, icon = sv.icon, link = sv.link, pinned = if (p.pinDirty) p.pinned else sv.pinned, created = sv.created, updated = sv.updated)
                     else -> sv.copy(
                         op = p.op, deleted = if (p.op == Bookmark.OP_TRASH || p.op == Bookmark.OP_RESTORE) p.deleted else sv.deleted,
                         localThumb = p.localThumb, localIcon = p.localIcon, dropThumb = p.dropThumb,
                         thumb = if (p.dropThumb) "" else sv.thumb, autoThumb = p.autoThumb, autoIcon = p.autoIcon,
                         fillMeta = p.fillMeta, error = p.error, rev = p.rev,
+                        pinned = if (p.pinDirty) p.pinned else sv.pinned, pinDirty = p.pinDirty,
                     )
                 }
             )
@@ -296,6 +301,7 @@ object Sync {
                             dirty = !same, editedAt = x.editedAt, rev = x.rev,
                             localThumb = x.localThumb, localIcon = x.localIcon, autoThumb = x.autoThumb, autoIcon = x.autoIcon,
                             op = x.op, deleted = if (x.op == Bookmark.OP_TRASH) x.deleted else 0,
+                            pinned = x.pinned, pinDirty = x.pinDirty,
                         )
                     }
                 })
@@ -347,6 +353,14 @@ object Sync {
                     }
                 }
             }
+            b = Store.lib.value.bookmarks.firstOrNull { it.id == b.id } ?: return true
+        }
+
+        if (b.pinDirty) {
+            val was = b.pinned
+            check(Net.postJson(c, base, "/api/bookmarks/bulk",
+                JSONObject().put("ids", JSONArray(listOf(b.id))).put("action", if (was) "pin" else "unpin")), allow = setOf(400, 404))
+            Store.update { l -> l.copy(bookmarks = l.bookmarks.map { x -> if (x.id == b.id && x.pinned == was) x.copy(pinDirty = false) else x }) }
             b = Store.lib.value.bookmarks.firstOrNull { it.id == b.id } ?: return true
         }
 

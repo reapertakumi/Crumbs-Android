@@ -31,6 +31,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        Updater.onOpen(this)
         if (Prefs.configured(this) && signedIn(this)) Sync.now(this, manual = false)
     }
 }

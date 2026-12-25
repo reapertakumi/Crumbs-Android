@@ -9,7 +9,7 @@ plugins {
 def ks = System.getenv("CRUMBS_KEYSTORE")
 
 // "2.3.1" -> 20301. Version codes only ever go up, so v2 installs over v1 (100 + build number).
-def appVersion = System.getenv("CRUMBS_VERSION_NAME") ?: "2.0.0"
+def appVersion = System.getenv("CRUMBS_VERSION_NAME") ?: "2.1.0"
 def codeFor = { String v ->
     def p = v.replaceAll(/[^0-9.].*$/, "").tokenize(".").collect { it as int } + [0, 0, 0]
     return p[0] * 10000 + p[1] * 100 + p[2]
@@ -72,6 +72,20 @@ android {
         }
     }
 
+    // The tests run the app's real screens on the computer, without a phone (Robolectric).
+    testOptions {
+        unitTests {
+            includeAndroidResources true
+            all {
+                maxHeapSize = "3g"
+                systemProperty "robolectric.pixelCopyRenderMode", "hardware"
+                // where to save pictures of the screens, and a running Crumbs to test the sync with; both optional
+                for (k in ["crumbs.shots", "crumbs.server", "robolectric.dependency.repo.url"])
+                    if (project.hasProperty(k)) systemProperty k, project.property(k)
+            }
+        }
+    }
+
     lint {
         abortOnError false
     }
@@ -99,4 +113,9 @@ dependencies {
     implementation "androidx.lifecycle:lifecycle-runtime-compose:2.9.4"
     implementation "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2"
     debugImplementation "androidx.compose.ui:ui-tooling"
+    debugImplementation "androidx.compose.ui:ui-test-manifest"
+    testImplementation bom
+    testImplementation "androidx.compose.ui:ui-test-junit4"
+    testImplementation "junit:junit:4.13.2"
+    testImplementation "org.robolectric:robolectric:4.16"
 }

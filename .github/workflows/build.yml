@@ -48,6 +48,9 @@ jobs:
             echo "::warning::No signing key secret: the APK is signed with a temporary debug key."
           fi
 
+      - name: Test
+        run: gradle --no-daemon :app:testDebugUnitTest
+
       - name: Build
         run: gradle --no-daemon :app:assembleRelease
 

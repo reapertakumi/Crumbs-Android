@@ -3,6 +3,31 @@
 All releases of Crumbs for Android. Download them from
 [GitHub Releases](https://github.com/reapertakumi/Crumbs-Android/releases).
 
+## 2.1.0
+
+### New
+- **Four layouts** (Settings → Layout): **Bottom bar**, **Search at the bottom**, **Compact list** and **Side menu**.
+- **The themes of the Crumbs web page.** By default the app looks like your Crumbs: the same theme, accent color and
+  what you changed with the pen, updated after each sync. Or pick one of 35 themes just for the phone, or Material You.
+- **Favorites.** Star crumbs on the phone or in Crumbs; both stay the same.
+- **Home** shows your numbers, the newest crumbs and a few old ones to rediscover. Can be turned off.
+- **Quick add:** paste a link, tap a folder, Save. Tap the preview for the full editor.
+- **Swipe a row** to the left for Star, Move and Trash (list view and compact list).
+- Broken links are marked and have their own list. The app icon follows Android's themed icons.
+
+### Updates
+- The app now really looks for updates by itself, when you open it and once a day, and shows a bar with **Update**,
+  **Later** and what's new.
+- **Install by itself** (on by default): new versions are installed on Wi-Fi while you aren't using Crumbs. Android
+  asks for your OK once.
+- Every download is checked against the size and checksum on GitHub before Android gets it.
+
+### Fixed
+- In 2.0 the app never looked for updates by itself, and automatic installing did nothing.
+- On Android 13 and newer the app never asked whether it may show notifications.
+- The logo on the sign-in page was a solid blob.
+- Your sign-in and the copy of your crumbs no longer go into Google's cloud backup.
+
 ## 2.0.1 (2026-12-05)
 
 ### Fixed

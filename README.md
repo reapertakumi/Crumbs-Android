@@ -1,111 +1,127 @@
-# Crumbs for Android
+<p align="center">
+  <img src="docs/icon.svg" width="96" alt="Crumbs logo: a bitten cookie and its crumbs">
+</p>
 
-A native Android app for [Crumbs](https://github.com/reapertakumi/Crumbs), the self-hosted bookmark manager for the
-Raspberry Pi 5. It keeps a full copy of your crumbs on the phone, so it opens instantly and works offline, and it adds
-**Share → Crumbs** to every app.
+<h1 align="center">Crumbs for Android</h1>
 
-**Version 2 is a new app.** 1.x showed the Crumbs web page inside a WebView; 2.0 is written for the phone in Kotlin
-and Jetpack Compose. See the [changelog](CHANGELOG.md) for everything that changed.
+<p align="center">
+  <b>Your self-hosted bookmarks on your phone, also without internet.</b><br>
+  The native Android app for <a href="https://github.com/reapertakumi/Crumbs">Crumbs</a>, the bookmark manager that runs on your own server.
+</p>
 
-## Features
+<p align="center">
+  <a href="https://github.com/reapertakumi/Crumbs-Android/releases/latest"><img src="https://img.shields.io/github/v/release/reapertakumi/Crumbs-Android?label=release" alt="Latest release"></a>
+  <img src="https://img.shields.io/badge/Android-6.0%2B-3ddc84?logo=android&logoColor=white" alt="Android 6.0 and newer">
+  <img src="https://img.shields.io/badge/size-1.7%20MB-555" alt="1.7 MB">
+</p>
 
-- **Made for the phone.** Switch between **Grid** (2 big thumbnails per row), **List** (small thumbnail, the most
-  text per screen) and **Dense** (3 thumbnails per row) with one tap. Cards in a row are always the same height.
-- **Offline first.** Browse, search, save, edit, move, tag and delete without your Pi. Changes are marked
-  *Waiting to sync* and go to the Pi as soon as it can be reached: on home Wi-Fi, over Tailscale, or in the
-  background when your phone gets a network.
-- **Newest edit wins.** When a crumb was changed both on the phone and in Crumbs, the later change is kept.
-- **Fast.** Opens from the phone's copy; thumbnails and favicons are kept on the phone (on Wi-Fi, or also on mobile
-  data if you like), so scrolling stays smooth.
-- **Side menu and bottom tabs.** Folder tree (fold/unfold), tags, Trash and Settings in the side menu. Pick which
-  bottom tabs you want, or none.
-- **Search, sort, filter, select.** Search names, links, descriptions and tags; sort by newest, oldest, name, recently
-  changed or site; filter by folder or tag; long-press to select several crumbs and move, tag or trash them
-  (with **Undo**).
-- **Folders, tags and Trash.** Create, rename, recolor, move and delete folders, offline too. Tags with Crumbs'
-  colors. Restore or delete from the Trash.
-- **A proper editor.** Thumbnail from the page (flip through its pictures), from a photo or none; name, link, folder
-  (or a new one), tags with suggestions, description. It tells you when a link is already saved, and **Save** stays at
-  the top while you scroll.
-- **Share → Crumbs from any app.** Chrome, YouTube, Reddit, X, Instagram: tap Share, then Crumbs, and the same editor
-  opens as a sheet. Or choose **Save instantly**.
-- **Select text → Crumbs.** Select a link in any app and pick Crumbs from the text menu.
-- **Tap a crumb to open it** in your browser; ⋮ has Edit, Share, Copy link, Move and Trash.
-- **Your look.** Crumbs black & white or Material You colors. **Dark mode** is one tap away in the ⋮ menu, or follows
-  the phone. Choose what cards show: tags, descriptions, site, favicons.
-- **Clean links.** Tracking bits like `utm_source` or `fbclid` are removed (can be turned off).
-- **Encrypted Crumbs and HTTPS.** Unlock a locked Crumbs from the app. Works with `https://…:9443` and the Pi's own
-  certificate: you're asked once to trust it.
-- **Stays signed in for a year** (an API token, like the browser extension).
-- **Updates itself** from GitHub Releases.
-- **Small.** About 1.6 MB, Android 6.0 and newer, no tracking, no Google services. Talks only to your Crumbs server and,
-  to check for updates, GitHub. Pages you share are read by your Pi, or by the phone when the Pi can't be reached.
+<p align="center">
+  <a href="https://github.com/reapertakumi/Crumbs-Android/releases/latest"><b>⬇ Download the APK</b></a> ·
+  <a href="#install">Install</a> ·
+  <a href="https://github.com/reapertakumi/Crumbs">Crumbs server</a> ·
+  <a href="https://reapertakumi.github.io/Crumbs/">Web demo</a> ·
+  <a href="CHANGELOG.md">Changelog</a>
+</p>
+
+<p align="center">
+  <img src="docs/layouts.png" alt="The four layouts of the Crumbs app: bottom bar, search at the bottom, compact list and side menu" width="900"><br>
+  <sub>Four layouts: bottom bar, search at the bottom, compact list, side menu</sub>
+</p>
+
+You need your own [Crumbs server](https://github.com/reapertakumi/Crumbs) (one Docker container on a Raspberry Pi, NAS or
+PC). The app has no account of its own, no ads, no tracking and doesn't need Google services.
+
+## What it does
+
+- **Save from any app.** Tap Share → Crumbs in Chrome, YouTube, Reddit or anywhere else. The title, picture and
+  description are filled in. Pick a folder and tags, or save instantly.
+- **Works offline.** All your crumbs are on the phone. Browse, search, add, edit and delete anywhere. Changes are sent
+  when your server can be reached, at home or over Tailscale.
+- **Stays in sync.** Changes go both ways. When a crumb was changed in both places, the newest change wins.
+- **Looks like your Crumbs.** The app takes over the theme, accent color and pen changes from the web page. Or choose
+  one of 35 themes, or Material You from your wallpaper. Light, dark, or like the phone.
+- **Four layouts**, and crumbs as a grid, a list or small tiles.
+- **Keeps order.** Folders in folders, tags, favorites, Trash and Undo. Hold a crumb to select several, swipe a row for
+  Star, Move and Trash.
+- **Brings things back.** Home shows the newest crumbs and a few old ones to rediscover every day.
+- **Updates itself.** New versions come straight from this page. See [Updates](#updates).
+
+<p align="center">
+  <img src="docs/more.png" alt="Adding a link, the folders, the Reader theme by day, and the layout and theme settings" width="900"><br>
+  <sub>Quick add, folders, the Reader theme by day, settings</sub>
+</p>
 
 ## Install
 
-1. On your phone, open the [latest release](https://github.com/reapertakumi/Crumbs-Android/releases/latest) and
-   download `Crumbs-x.y.z.apk`.
-2. Open it. Android asks once to allow installs from your browser or file app: allow it, then tap **Install**.
-3. Open Crumbs, type your server address (the one you use in the browser, e.g. `http://192.168.1.20:9099`) and,
-   if you use Tailscale, its address too. Tap **Connect** and sign in.
+1. On your phone, download `Crumbs-x.y.z.apk` from the
+   [latest release](https://github.com/reapertakumi/Crumbs-Android/releases/latest) and open it. Android asks once
+   whether your browser may install apps.
+2. Type the address you use for Crumbs in the browser, like `http://192.168.1.20:9099` or `https://192.168.1.20:9443`.
+3. If you use Tailscale, add that address as the away address. The app takes whichever answers, home first.
+4. Sign in. You stay signed in for a year.
 
-Coming from 1.x? Just update: your addresses, sign-in, settings and anything still waiting to sync carry over.
+With `https://` and Crumbs' own certificate, the app asks once whether you trust it. An encrypted Crumbs that is locked
+can be unlocked from the app.
 
-Updates: the app checks GitHub Releases and shows **Update** at the bottom when a new version is ready (the first
-time, Android asks you to allow Crumbs to install apps). Settings → Updates has *Check for updates automatically*,
-*Install updates as soon as they're found* and *Check now*. Your settings and sign-in stay.
+## Updates
 
-## Settings
+The app asks GitHub for a new version when you open it and once a day.
 
-Open the side menu (or the Settings tab) → **Settings**, or long-press the app icon.
+- **Install by itself** (on): the update is installed on Wi-Fi while you aren't using Crumbs. Android asks once whether
+  Crumbs may install apps. Before Android 12, it asks you to confirm each update.
+- **Or by hand:** tap **Update** in the bar, or Settings → Updates → **Check now**.
 
-| Setting | |
-| ------- | - |
-| Home address / Away address | Your Crumbs on Wi-Fi and over Tailscale. **Save & test** checks them. |
-| Sync | What's still waiting on the phone (with **Remove**), **Sync now**, keep thumbnails on the phone, also on mobile data |
-| Appearance | Crumbs or Material You colors; system, light or dark (also in the ⋮ menu on the main screen) |
-| Crumbs list | Grid, List or Dense; show tags, descriptions, site, favicons; folders include subfolders |
-| Navigation | Bottom bar on/off and which tabs it has; tags in the side menu |
-| Share → Crumbs | Open the editor or save instantly; fill in the description; pick a thumbnail; start in the last folder; remove tracking bits |
-| Updates | Check automatically, install automatically, **Check now** |
-| Sign out | Forgets the sign-in and the copy on the phone (your Pi keeps everything) |
+Every download is checked against the checksum on GitHub, and Android only accepts it when it carries the same signature
+as the app you have. Your settings and crumbs stay. Both can be turned off.
 
-## Build it yourself
+**Still on 2.0?** That version doesn't look by itself. Go to Settings → Updates → **Check now** once.
 
-GitHub Actions builds the APK on every push (see the run's *Artifacts*) and publishes a release for every `v*` tag.
-Locally, with JDK 17, Gradle 8.14 and the Android SDK (platform 36):
+## Privacy
 
-```sh
-gradle :app:assembleRelease   # the real app
-gradle :app:installDebug      # "Crumbs dev", installs next to the real app on a phone plugged in with USB debugging
+The app talks to your Crumbs server, and to GitHub for updates (that can be turned off). When your server can't be
+reached, it opens the page you're saving to read its title and picture. Nothing else leaves the phone, and your sign-in
+is left out of Android's cloud backup.
+
+## Questions
+
+**"Can't reach Crumbs"?** Check that the address opens in the phone's browser, with the port. Then Settings → Your
+Crumbs → **Save & test**.
+
+**Fonts look different from the web page?** The app uses your phone's own fonts (plain, serif or monospace) and leaves
+the web page's fonts out to stay small.
+
+**"App not installed"?** You have a version signed by someone else, for example one you built. Uninstall it first.
+
+<details>
+<summary><b>Build it yourself</b></summary>
+
+With JDK 17, Gradle 8.14 and the Android SDK (platform 36):
+
+```bash
+gradle :app:testDebugUnitTest   # the tests, no phone needed
 ```
 
-The version code comes from the version name (`2.3.1` → 20301), so every release installs over the one before.
-
-Release signing reads `CRUMBS_KEYSTORE` (a PKCS12 file), `CRUMBS_KEYSTORE_PASSWORD` and optionally `CRUMBS_KEY_ALIAS`
-(default `crumbs`). Without them, the release APK is signed with the debug key.
-
-## How it talks to Crumbs
-
-It uses the normal Crumbs API, like the browser extension: `/api/token` to sign in, `/api/state`, `/api/bookmarks`
-(the whole list, then the phone's copy), `/api/folders`, `/api/meta`, `/api/fetch` and the thumbnail/icon uploads.
-Every request carries `Authorization: Bearer` and `X-Crumbs-Client`. No server changes are needed.
-
+```bash
+gradle :app:assembleRelease     # the real app
 ```
-app/src/main/java/io/github/reapertakumi/crumbs/
-  MainActivity, Home      the app: side menu, bottom tabs, the list in three views, selection, sheets
-  Cards                   grid cards, list rows and dense tiles
-  Editor                  the bookmark editor and the folder picker (also used by Share → Crumbs)
-  Screens                 Folders, Tags and Trash
-  SettingsScreen, Login   settings; finding Crumbs, trusting its certificate, unlocking, signing in
-  ShareActivity           Share → Crumbs: the editor as a sheet, or instant save
-  Model, Store            the phone's copy of your Crumbs and every change you make to it
-  Sync, SyncJob           two-way sync (newest edit wins), now or when Android sees a network
-  Thumbs                  thumbnails and favicons kept on the phone
-  PageMeta                title, description and pictures of a page (through the Pi, or by the phone)
-  Look, Theme, Icons      what the app shows and how it looks
-  Net, Tls                HTTP, home/away address racing, trusted self-signed certificates
-  Updater                 updates from GitHub Releases through Android's package installer
-  Images                  640×360 thumbnails and 64×64 icons, like the web app makes them
-  Links, Prefs            finding/cleaning links, settings
+
+```bash
+gradle :app:installDebug        # "Crumbs dev", next to the real app on a connected phone
 ```
+
+It's Kotlin and Jetpack Compose. GitHub Actions tests and builds every push to `main` and publishes a release for each
+`v*` tag, with the text of `RELEASE_NOTES.md`. Signing reads `CRUMBS_KEYSTORE` (PKCS12), `CRUMBS_KEYSTORE_PASSWORD` and
+optionally `CRUMBS_KEY_ALIAS`; without them the debug key is used.
+
+| In `app/src/main/java/io/github/reapertakumi/crumbs/` | |
+| --- | --- |
+| `Home`, `Layouts`, `Cards`, `Screens` | The screens, the four layouts, the cards |
+| `Editor`, `ShareActivity` | Adding and editing, Share → Crumbs |
+| `Store`, `Sync`, `SyncJob`, `Net`, `Tls` | The copy on the phone, the two-way sync, the connection |
+| `Theme`, `Palettes`, `Look` | Colors. `Palettes` is made from the web page by `tools/palettes.py` |
+| `Updater`, `UpdateReceiver` | Updates from GitHub |
+
+The tests can also sync with a running Crumbs and save pictures of every screen:
+`-Pcrumbs.server=http://127.0.0.1:9099,<API token> -Pcrumbs.shots=<folder>`.
+
+</details>

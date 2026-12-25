@@ -1,7 +1,6 @@
 package io.github.reapertakumi.crumbs
 
 import android.content.Context
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -31,19 +30,17 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
-import java.io.IOException
 
 /** Finding Crumbs on the network and signing in. */
 object Connect {
@@ -165,8 +162,7 @@ fun LoginScreen(onDone: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Spacer(Modifier.size(24.dp))
-            Image(painterResource(R.drawable.logo), null, Modifier.size(56.dp),
-                colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.onBackground))
+            Logo(56, MaterialTheme.colorScheme.onBackground)
             Text("Crumbs", fontSize = 30.sp, fontWeight = FontWeight.Bold)
             Text("Your bookmarks from your Pi, on your phone. Everything is kept on the phone too, so it works offline.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant)

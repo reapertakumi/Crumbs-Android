@@ -43,12 +43,13 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.SuggestionChip
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -74,10 +75,10 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
 
 /** What the editor starts with. */
 data class EditorStart(
@@ -113,6 +114,11 @@ fun BookmarkEditor(
     var tagInput by remember { mutableStateOf("") }
     var pickFolder by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
+    // a new crumb starts small: link, what was found, folder and tags. Tap what was found for everything else.
+    var full by remember { mutableStateOf(editing != null) }
+    var filledName by remember { mutableStateOf("") } // filled in from the page, not typed by you
+    var filledDesc by remember { mutableStateOf("") }
+    var run by remember { mutableIntStateOf(0) }
 
     // ---- the thumbnail ----
     var thumb: Store.ThumbChange by remember { mutableStateOf(Store.ThumbChange.Keep) }
@@ -146,27 +152,36 @@ fun BookmarkEditor(
         if (i !in candidates.indices) return
         candidate = i
         busy = true
+        val mine = run
+        val address = candidates[i]
         scope.launch {
-            val ok = usePicture(withContext(Dispatchers.IO) { PageMeta.image(c, candidates[i]) }, photo = false)
-            if (!ok && i + 1 < candidates.size && i == candidate) { showCandidate(i + 1); return@launch }
+            val bytes = withContext(Dispatchers.IO) { PageMeta.image(c, address) }
+            if (mine != run || i != candidate) return@launch // another link or picture was picked meanwhile
+            val ok = usePicture(bytes, photo = false)
+            if (!ok && i + 1 < candidates.size) { showCandidate(i + 1); return@launch }
             busy = false
         }
     }
 
+    fun address() = url.trim().let { if (it.isNotEmpty() && !it.contains("://")) "https://$it" else it }
+
     fun fetchPage(fill: Boolean) {
-        if (!Links.isHttp(url)) return
+        val u = address()
+        if (!Links.isHttp(u)) return
         busy = true
+        val mine = ++run
         scope.launch {
-            val m = withContext(Dispatchers.IO) { PageMeta.fetch(c, url) }
+            val m = withContext(Dispatchers.IO) { PageMeta.fetch(c, u) }
+            if (mine != run) return@launch
             fetched = true
             if (fill) {
-                if (name.isBlank()) name = m.title
-                if (desc.isBlank() && Prefs.autoDesc(c)) desc = m.description
+                if (name.isBlank() || name == filledName) { name = m.title; filledName = m.title }
+                if ((desc.isBlank() || desc == filledDesc) && Prefs.autoDesc(c)) { desc = m.description; filledDesc = m.description }
             }
             candidates.clear()
             candidates.addAll(m.images)
             if (candidates.isNotEmpty() && (editing == null || fill.not())) {
-                if (editing == null && !Prefs.autoThumb(c)) { busy = false; return@launch }
+                if (editing == null && fill && !Prefs.autoThumb(c)) { busy = false; return@launch }
                 showCandidate(0)
             } else {
                 busy = false
@@ -176,7 +191,14 @@ fun BookmarkEditor(
         }
     }
 
-    LaunchedEffect(Unit) { if (editing == null && url.isNotEmpty()) fetchPage(fill = true) }
+    // a new crumb is filled in from the page, again when you change the link
+    if (editing == null) LaunchedEffect(url) {
+        val host = Links.host(address())
+        if (!host.contains('.') && !host.startsWith("localhost")) return@LaunchedEffect
+        if (url != start.url) kotlinx.coroutines.delay(800)
+        fetched = false
+        fetchPage(fill = true)
+    }
 
     val pickPhoto = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult
@@ -185,16 +207,17 @@ fun BookmarkEditor(
             val bytes = withContext(Dispatchers.IO) {
                 try { c.contentResolver.openInputStream(uri)?.use { Net.readAll(it, 20 shl 20) } } catch (_: Exception) { null }
             }
+            run++ // the page's own picture no longer replaces yours
             usePicture(bytes, photo = true)
             busy = false
         }
     }
 
-    val dupe = remember(url) { if (Links.isHttp(url)) lib.findUrl(url, editing?.id ?: 0) else null }
+    val dupe = remember(url) { address().let { if (Links.isHttp(it)) lib.findUrl(it, editing?.id ?: 0) else null } }
 
     fun save() {
-        val u = url.trim().let { if (it.isNotEmpty() && !it.contains("://")) "https://$it" else it }
-        if (!Links.isHttp(u)) { error = "Enter a web address (https://…)"; return }
+        val u = address()
+        if (!Links.isHttp(u) || Links.host(u).isEmpty()) { error = "Enter a web address (https://…)"; return }
         commitTag(tagInput, tags); tagInput = ""
         saved = true
         if (Prefs.rememberFolder(c)) Prefs.p(c).edit().putLong("lastFolder", folderId ?: Prefs.NONE).apply()
@@ -204,24 +227,53 @@ fun BookmarkEditor(
     Column(Modifier.fillMaxWidth()) {
     // the header stays put while the form scrolls, so Save is always one tap away
     Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(if (editing == null) "Save to Crumbs" else "Edit crumb", style = MaterialTheme.typography.titleLarge,
+        Text(if (editing == null) "Add crumb" else "Edit crumb", style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
         if (onDelete != null) {
             FilledTonalIconButton(onClick = onDelete) { Icon(Icons.Filled.Delete, "Move to trash") }
             Spacer(Modifier.width(6.dp))
         }
-        Button(onClick = ::save) {
+        if (full) Button(onClick = ::save) {
             Icon(Icons.Filled.Check, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp))
             Text(if (editing == null) "Save" else "Update")
-        }
+        } else IconButton(onClick = onCancel) { Icon(Icons.Filled.Close, "Close") }
     }
     Column(
         Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 18.dp).padding(bottom = 18.dp)
     ) {
         Spacer(Modifier.size(4.dp))
 
+        val linkField = @Composable {
+            OutlinedTextField(url, { url = it; error = "" }, label = { Text("Link") }, singleLine = true,
+                isError = error.isNotEmpty(), supportingText = if (error.isNotEmpty()) ({ Text(error) }) else null,
+                leadingIcon = { Icon(Ic.Link, null) },
+                trailingIcon = if (editing != null) null else ({
+                    if (url.isEmpty()) IconButton(onClick = { clipboardLink(c)?.let { url = if (Prefs.cleanLinks(c)) Links.clean(it) else it } }) { Icon(Ic.Paste, "Paste") }
+                    else IconButton(onClick = { url = "" }) { Icon(Icons.Filled.Close, "Clear link") }
+                }),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
+                modifier = Modifier.fillMaxWidth())
+        }
+
+        if (!full) {
+            linkField()
+            if (Links.host(address()).isNotEmpty()) Row(Modifier.fillMaxWidth().padding(top = 12.dp).clip(RoundedCornerShape(14.dp)).clickable { full = true },
+                verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.width(128.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
+                    preview?.takeIf { thumb != Store.ThumbChange.Remove }?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+                        ?: if (!busy) Icon(Ic.Image, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) else Unit
+                    if (busy) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(name.ifBlank { if (busy) "Looking at the page…" else Links.host(address()) }, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text("Tap to change the name, picture or description", fontSize = 12.sp, lineHeight = 15.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+
         // thumbnail with its tools
-        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(14.dp))
+        if (full) Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(14.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
             val existing = if (editing != null && thumb == Store.ThumbChange.Keep) rememberPic(editing, Pic.THUMB, 720) else null
             val shown = preview ?: existing
@@ -243,7 +295,7 @@ fun BookmarkEditor(
                 }
             }
         }
-        Row(Modifier.fillMaxWidth().padding(top = 8.dp).horizontalScroll(rememberScrollState()),
+        if (full) Row(Modifier.fillMaxWidth().padding(top = 8.dp).horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { fetchPage(fill = false) }) {
                 Icon(Icons.Filled.Refresh, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("From page")
@@ -251,7 +303,7 @@ fun BookmarkEditor(
             OutlinedButton(onClick = { pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
                 Icon(Ic.Image, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Photo")
             }
-            OutlinedButton(onClick = { thumb = Store.ThumbChange.Remove; preview = null; candidates.clear() }) {
+            OutlinedButton(onClick = { run++; busy = false; thumb = Store.ThumbChange.Remove; preview = null; candidates.clear() }) {
                 Icon(Icons.Filled.Close, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Remove")
             }
         }
@@ -267,28 +319,25 @@ fun BookmarkEditor(
             }
         }
 
-        OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true,
-            modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
-        OutlinedTextField(url, { url = it; error = "" }, label = { Text("Link") }, singleLine = true,
-            isError = error.isNotEmpty(), supportingText = if (error.isNotEmpty()) ({ Text(error) }) else null,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-            modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
-
-        // folder
-        Surface(
-            onClick = { pickFolder = true }, shape = RoundedCornerShape(4.dp),
-            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-            color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
-        ) {
-            Row(Modifier.padding(horizontal = 14.dp, vertical = 15.dp), verticalAlignment = Alignment.CenterVertically) {
-                val f = folderId?.let { lib.folderById[it] }
-                Icon(Ic.Folder, null, Modifier.size(20.dp), tint = hexColor(f?.color) ?: MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.width(10.dp))
-                Text(lib.folderPath(folderId).ifEmpty { "Uncategorized" }, modifier = Modifier.weight(1f), maxLines = 1,
-                    overflow = TextOverflow.Ellipsis)
-                Icon(Ic.Expand, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+        if (full) {
+            OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
+            Spacer(Modifier.size(8.dp))
+            linkField()
         }
+
+        // folder: the ones you used last, and all of them behind More
+        Text("Folder", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 14.dp, bottom = 6.dp))
+        val first = remember { folderId }
+        val quick = remember(lib, folderId) {
+            val picked = folderId?.let { lib.folderById[it] }
+            val base = (listOfNotNull(first?.let { lib.folderById[it] }) + lib.recentFolders).distinct().take(5)
+            if (picked != null && picked !in base) listOf(picked) + base else base
+        }
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (f in quick) PillChip(f.name, f.id == folderId, hexColor(f.color) ?: MaterialTheme.colorScheme.onSurfaceVariant) { folderId = if (folderId == f.id) null else f.id }
+            PillChip(if (quick.isEmpty()) "Pick or make a folder" else "More…", false) { pickFolder = true }
+        }
+        if (folderId == null) Text("No folder: it goes to Uncategorized.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 5.dp))
 
         // tags
         FlowRow(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -320,15 +369,11 @@ fun BookmarkEditor(
             }
         }
 
-        OutlinedTextField(desc, { desc = it }, label = { Text("Description") }, minLines = 2, maxLines = 6,
+        if (full) OutlinedTextField(desc, { desc = it }, label = { Text("Description") }, minLines = 2, maxLines = 6,
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
 
-        Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            OutlinedButton(onClick = onCancel, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text("Cancel") }
-            Button(onClick = ::save, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
-                Icon(Icons.Filled.Check, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp))
-                Text(if (editing == null) "Save" else "Update")
-            }
+        Button(onClick = ::save, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().padding(top = 18.dp).heightIn(min = 54.dp)) {
+            Text(if (editing == null) "Save" else "Update", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
         }
     }
     }

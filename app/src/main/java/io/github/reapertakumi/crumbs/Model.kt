@@ -24,11 +24,16 @@ data class Bookmark(
     /** When it went to the trash (seconds), 0 when it isn't in the trash. */
     val deleted: Long = 0,
     val tags: List<String> = emptyList(),
+    /** Link check: 1 works, 2 broken. */
     val link: Int = 0,
+    /** A favorite. */
+    val pinned: Boolean = false,
 
     // ---- waiting to be synced ----
     /** Name, URL, description, folder or tags were changed on the phone. */
     val dirty: Boolean = false,
+    /** Starred or unstarred on the phone. */
+    val pinDirty: Boolean = false,
     /** When they were changed (seconds). Newest edit wins against the server. */
     val editedAt: Long = 0,
     /** The server's `updated` when the phone last saw this bookmark. */
@@ -52,7 +57,7 @@ data class Bookmark(
     val local get() = id < 0
     val inTrash get() = deleted > 0
     val pending
-        get() = local || dirty || op != OP_NONE || localThumb.isNotEmpty() || localIcon.isNotEmpty() ||
+        get() = local || dirty || pinDirty || op != OP_NONE || localThumb.isNotEmpty() || localIcon.isNotEmpty() ||
             dropThumb || autoThumb || autoIcon
     val title get() = name.ifBlank { Links.host(url) }
     val host get() = Links.host(url)
@@ -60,7 +65,7 @@ data class Bookmark(
     fun json(): JSONObject = JSONObject()
         .put("id", id).put("folderId", folderId ?: JSONObject.NULL).put("name", name).put("url", url)
         .put("description", description).put("thumb", thumb).put("icon", icon).put("created", created)
-        .put("updated", updated).put("deleted", deleted).put("tags", JSONArray(tags)).put("link", link)
+        .put("updated", updated).put("deleted", deleted).put("tags", JSONArray(tags)).put("link", link).put("pinned", pinned).put("pinDirty", pinDirty)
         .put("dirty", dirty).put("editedAt", editedAt).put("baseUpdated", baseUpdated).put("op", op)
         .put("localThumb", localThumb).put("localIcon", localIcon).put("dropThumb", dropThumb)
         .put("autoThumb", autoThumb).put("autoIcon", autoIcon).put("fillMeta", fillMeta)
@@ -88,6 +93,8 @@ data class Bookmark(
                 deleted = o.optLong("deleted"),
                 tags = o.optJSONArray("tags").strings(),
                 link = o.optInt("link"),
+                pinned = o.optBoolean("pinned"),
+                pinDirty = o.optBoolean("pinDirty"),
                 dirty = o.optBoolean("dirty"),
                 editedAt = o.optLong("editedAt"),
                 baseUpdated = if (o.has("baseUpdated")) o.optLong("baseUpdated") else updated,
@@ -214,6 +221,16 @@ data class Library(
 
     /** How many live bookmarks are directly in each folder (key null = Uncategorized). */
     val counts: Map<Long?, Int> by lazy { live.groupingBy { it.folderId }.eachCount() }
+
+    /** Crumbs without a folder, favorites, and links that no longer work. */
+    val loose: Int by lazy { live.count { it.folderId == null || !folderById.containsKey(it.folderId) } }
+    val favorites: List<Bookmark> by lazy { live.filter { it.pinned } }
+    val broken: Int by lazy { live.count { it.link == 2 } }
+
+    /** Folders in the order you used them last, for the quick picks when you add a crumb. */
+    val recentFolders: List<Folder> by lazy {
+        (live.sortedByDescending { it.created }.mapNotNull { folderById[it.folderId ?: 0] } + tree.map { it.folder }).distinct()
+    }
 
     val pendingCount: Int by lazy { bookmarks.count { it.pending } + folders.count { it.pending } }
 

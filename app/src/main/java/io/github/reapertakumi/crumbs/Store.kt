@@ -162,6 +162,13 @@ object Store {
     /** Several bookmarks to another folder. */
     fun move(ids: Collection<Long>, folderId: Long?) = editMany(ids) { it.copy(folderId = folderId) }
 
+    fun star(ids: Collection<Long>, on: Boolean) = change { l ->
+        val set = ids.toHashSet()
+        l.copy(bookmarks = l.bookmarks.map { b ->
+            if (b.id !in set || b.pinned == on) b else b.copy(pinned = on, pinDirty = true, rev = b.rev + 1)
+        })
+    }
+
     fun addTag(ids: Collection<Long>, tag: String) = editMany(ids) {
         if (it.tags.any { t -> t.equals(tag, true) }) it else it.copy(tags = it.tags + tag)
     }
@@ -226,7 +233,7 @@ object Store {
             if (b.id != id) out.add(b)
             else if (!b.local) {
                 dropFiles(b)
-                out.add(b.copy(dirty = false, op = Bookmark.OP_NONE, localThumb = "", localIcon = "", dropThumb = false,
+                out.add(b.copy(dirty = false, pinDirty = false, pinned = b.pinned != b.pinDirty, op = Bookmark.OP_NONE, localThumb = "", localIcon = "", dropThumb = false,
                     autoThumb = false, autoIcon = false, fillMeta = false, error = "",
                     deleted = if (b.op == Bookmark.OP_TRASH) 0 else if (b.op == Bookmark.OP_RESTORE) b.updated else b.deleted))
             } else dropFiles(b)
